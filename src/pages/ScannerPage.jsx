@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import BackButton from '../components/BackButton';
+import api from '../lib/api';
 
 export default function ScannerPage() {
   const videoRef = useRef(null);
@@ -12,6 +13,8 @@ export default function ScannerPage() {
   const [productType, setProductType] = useState('fruit');
   const [itemName, setItemName] = useState('Mango');
   const [reportCreated, setReportCreated] = useState(false);
+  const [assessment, setAssessment] = useState(null);
+  const [analysisState, setAnalysisState] = useState('idle');
 
   const stopCamera = () => {
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -57,6 +60,31 @@ export default function ScannerPage() {
     }
   };
 
+  const submitImage = async (dataUrl) => {
+    setReportCreated(true);
+    setAssessment(null);
+    setAnalysisState('analyzing');
+    setErrorMessage('');
+
+    try {
+      const response = await fetch(dataUrl);
+      const blob = await response.blob();
+      const formData = new FormData();
+      formData.append('image', blob, 'suri-capture.jpg');
+      formData.append('productType', productType);
+      formData.append('itemName', itemName);
+
+      const result = await api.post('/assessments/upload', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setAssessment(result.data.assessment);
+      setAnalysisState('complete');
+    } catch (error) {
+      setAnalysisState('error');
+      setErrorMessage(error.response?.data?.message || 'The scan could not be submitted. Please try again.');
+    }
+  };
+
   const captureImage = () => {
     const video = videoRef.current;
     const canvas = canvasRef.current;
@@ -65,14 +93,18 @@ export default function ScannerPage() {
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
     canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
-    setCapturedImage(canvas.toDataURL('image/jpeg', 0.9));
-    setReportCreated(true);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+    setCapturedImage(dataUrl);
     stopCamera();
+    void submitImage(dataUrl);
   };
 
   const retakeImage = async () => {
     setCapturedImage('');
     setReportCreated(false);
+    setAssessment(null);
+    setAnalysisState('idle');
+    setErrorMessage('');
     await requestCamera();
   };
 
@@ -151,7 +183,7 @@ export default function ScannerPage() {
               </p>
 
               {capturedImage ? (
-                <button type="button" onClick={retakeImage} className="btn-secondary">Retake photo</button>
+                <button type="button" onClick={retakeImage} className="btn-secondary" disabled={analysisState === 'analyzing'}>Retake photo</button>
               ) : cameraState === 'granted' ? (
                 <button type="button" onClick={captureImage} className="btn-primary px-8">Capture & scan</button>
               ) : null}
@@ -170,7 +202,7 @@ export default function ScannerPage() {
               <div className="mt-5 space-y-4">
                 <label className="block text-sm font-medium text-slate-700">
                   Product type
-                  <select value={productType} onChange={handleTypeChange} className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-slate-900 outline-none focus:border-emerald-500">
+                  <select value={productType} onChange={handleTypeChange} disabled={analysisState === 'analyzing'} className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-slate-900 outline-none focus:border-emerald-500">
                     <option value="fruit">Fruit</option>
                     <option value="meat">Meat</option>
                   </select>
@@ -178,7 +210,7 @@ export default function ScannerPage() {
 
                 <label className="block text-sm font-medium text-slate-700">
                   Selected item
-                  <select value={itemName} onChange={(event) => setItemName(event.target.value)} className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-slate-900 outline-none focus:border-emerald-500">
+                  <select value={itemName} onChange={(event) => setItemName(event.target.value)} disabled={analysisState === 'analyzing'} className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-slate-900 outline-none focus:border-emerald-500">
                     {itemOptions.map((item) => <option key={item}>{item}</option>)}
                   </select>
                 </label>
@@ -189,36 +221,33 @@ export default function ScannerPage() {
               <div className="flex items-center justify-between">
                 <h2 className="text-lg font-semibold text-slate-900">System report</h2>
                 <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">
-                  {reportCreated ? 'Captured' : 'Not started'}
+                  {analysisState === 'complete' ? 'Complete' : analysisState === 'analyzing' ? 'Analyzing' : reportCreated ? 'Failed' : 'Not started'}
                 </span>
               </div>
 
               {reportCreated ? (
                 <div className="mt-5 space-y-4">
-                  <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-amber-700">Analysis status</p>
-                    <p className="mt-1 text-lg font-bold text-amber-900">Awaiting AI analysis</p>
-                  </div>
-
-                  <dl className="space-y-3 text-sm">
-                    <div className="flex justify-between gap-4 border-b border-slate-100 pb-3">
-                      <dt className="text-slate-500">Category</dt>
-                      <dd className="font-semibold capitalize text-slate-900">{productType}</dd>
+                  {analysisState === 'analyzing' ? (
+                    <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-amber-700">Analysis status</p>
+                      <p className="mt-1 text-lg font-bold text-amber-900">Analyzing image...</p>
                     </div>
-                    <div className="flex justify-between gap-4 border-b border-slate-100 pb-3">
-                      <dt className="text-slate-500">Item</dt>
-                      <dd className="font-semibold text-slate-900">{itemName}</dd>
-                    </div>
-                    <div className="flex justify-between gap-4">
-                      <dt className="text-slate-500">Freshness score</dt>
-                      <dd className="font-semibold text-slate-900">Pending</dd>
-                    </div>
-                  </dl>
-
-                  <div className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
-                    <p className="font-semibold text-slate-800">Recommendation</p>
-                    <p className="mt-1">No recommendation yet — AI assessment has not been connected.</p>
-                  </div>
+                  ) : assessment ? (
+                    <>
+                      <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+                        <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">Classification</p>
+                        <p className="mt-1 text-lg font-bold text-emerald-900">{assessment.result}</p>
+                      </div>
+                      <dl className="space-y-3 text-sm">
+                        <div className="flex justify-between gap-4 border-b border-slate-100 pb-3"><dt className="text-slate-500">Category</dt><dd className="font-semibold capitalize text-slate-900">{assessment.productType}</dd></div>
+                        <div className="flex justify-between gap-4 border-b border-slate-100 pb-3"><dt className="text-slate-500">Item</dt><dd className="font-semibold text-slate-900">{assessment.itemName}</dd></div>
+                        <div className="flex justify-between gap-4"><dt className="text-slate-500">Freshness score</dt><dd className="font-semibold text-slate-900">{assessment.score}%</dd></div>
+                      </dl>
+                      <div className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600"><p className="font-semibold text-slate-800">Recommendation</p><p className="mt-1">{assessment.recommendation}</p></div>
+                    </>
+                  ) : (
+                    <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">The scan could not be completed.</div>
+                  )}
                 </div>
               ) : (
                 <div className="mt-5 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-500">
