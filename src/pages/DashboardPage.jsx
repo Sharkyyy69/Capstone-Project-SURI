@@ -1,18 +1,27 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import api from '../lib/api';
 import { buildDashboardSummary, exportAssessmentCsv } from '../lib/dashboardUtils';
 import useAuthStore from '../store/useAuthStore';
+import PersonalStats from '../components/PersonalStats';
+import ThemeToggle from '../components/ThemeToggle';
+import ColorBlindToggle from '../components/ColorBlindToggle';
 
 const statusClasses = {
-  Fresh: 'bg-emerald-100 text-emerald-700',
-  Questionable: 'bg-amber-100 text-amber-700',
-  Spoiled: 'bg-rose-100 text-rose-700',
-  Overripe: 'bg-orange-100 text-orange-700',
+  Fresh:        'bg-emerald-100 text-emerald-700 cb-fresh',
+  Questionable: 'bg-amber-100 text-amber-700 cb-questionable',
+  Spoiled:      'bg-rose-100 text-rose-700 cb-spoiled',
+  Overripe:     'bg-orange-100 text-orange-700 cb-overripe',
 };
 
 export default function DashboardPage() {
-  const { user } = useAuthStore();
+  const { user, clearAuth } = useAuthStore();
+  const navigate = useNavigate();
+
+  const handleLogout = () => {
+    clearAuth();
+    navigate('/login', { replace: true });
+  };
   const [assessments, setAssessments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -92,15 +101,54 @@ export default function DashboardPage() {
     URL.revokeObjectURL(url);
   };
 
+  const floatingItems = [
+    { icon: '🍊', style: { top: '4%',  left: '2%',  fontSize: '2.8rem', transform: 'rotate(-14deg)', opacity: 0.55 } },
+    { icon: '🍋', style: { top: '12%', right: '3%', fontSize: '2.4rem', transform: 'rotate(10deg)',  opacity: 0.5  } },
+    { icon: '🥩', style: { top: '28%', left: '1%',  fontSize: '2.6rem', transform: 'rotate(6deg)',   opacity: 0.5  } },
+    { icon: '🍇', style: { top: '38%', right: '2%', fontSize: '2.5rem', transform: 'rotate(-8deg)',  opacity: 0.55 } },
+    { icon: '🍎', style: { top: '55%', left: '3%',  fontSize: '2.7rem', transform: 'rotate(12deg)',  opacity: 0.5  } },
+    { icon: '🥦', style: { top: '65%', right: '1%', fontSize: '2.3rem', transform: 'rotate(-10deg)', opacity: 0.45 } },
+    { icon: '🍖', style: { top: '75%', left: '2%',  fontSize: '2.6rem', transform: 'rotate(-6deg)',  opacity: 0.5  } },
+    { icon: '🍓', style: { top: '82%', right: '3%', fontSize: '2.4rem', transform: 'rotate(14deg)',  opacity: 0.55 } },
+    { icon: '🥭', style: { top: '8%',  left: '48%', fontSize: '2rem',   transform: 'rotate(-5deg)',  opacity: 0.3  } },
+    { icon: '🍑', style: { top: '90%', left: '45%', fontSize: '2rem',   transform: 'rotate(8deg)',   opacity: 0.3  } },
+    { icon: '🥩', style: { top: '20%', left: '90%', fontSize: '2.2rem', transform: 'rotate(-12deg)', opacity: 0.4  } },
+    { icon: '🍌', style: { top: '50%', left: '94%', fontSize: '2.3rem', transform: 'rotate(10deg)',  opacity: 0.4  } },
+    { icon: '🍍', style: { top: '70%', left: '91%', fontSize: '2.4rem', transform: 'rotate(-8deg)',  opacity: 0.45 } },
+  ];
+
   return (
-    <div className="min-h-screen bg-slate-100 px-6 py-10">
-      <div className="mx-auto max-w-6xl">
+    <div className="relative min-h-screen overflow-hidden bg-[#edf4ee] px-6 py-10">
+      {/* Decorative circles */}
+      <div className="pointer-events-none absolute -left-28 top-10 h-[380px] w-[380px] rounded-full border border-[#d2dfcd] bg-[#dfe9d9]/70" />
+      <div className="pointer-events-none absolute -right-20 top-0 h-[260px] w-[260px] rounded-full border border-[#d2dfcd] bg-[#dfe9d9]/70" />
+      <div className="pointer-events-none absolute bottom-[-80px] left-[40%] h-[220px] w-[220px] rounded-full border border-[#d2dfcd] bg-[#dfe9d9]/60" />
+      <div className="pointer-events-none absolute bottom-20 right-[-60px] h-[300px] w-[300px] rounded-full border border-[#d2dfcd] bg-[#dfe9d9]/60" />
+
+      {/* Floating food items */}
+      {floatingItems.map((item, i) => (
+        <div
+          key={i}
+          className="pointer-events-none absolute select-none"
+          style={item.style}
+          aria-hidden="true"
+        >
+          {item.icon}
+        </div>
+      ))}
+
+      <div className="relative z-10 mx-auto max-w-6xl">
         <header className="mb-8 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
             <p className="text-sm uppercase tracking-[0.2em] text-emerald-600">Dashboard</p>
             <h1 className="mt-2 text-3xl font-bold text-slate-900">Welcome back, {user?.name || 'User'}</h1>
           </div>
           <div className="flex items-center gap-3">
+            <ThemeToggle />
+            <ColorBlindToggle />
+            <Link to="/compare" className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:border-emerald-500 hover:text-emerald-700">
+              Compare
+            </Link>
             <button type="button" onClick={handleExportCsv} className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:border-emerald-500 hover:text-emerald-700">
               Export CSV
             </button>
@@ -110,6 +158,9 @@ export default function DashboardPage() {
             <Link to="/scan" className="btn-primary">
               Scan product
             </Link>
+            <button type="button" onClick={handleLogout} className="rounded-xl border border-rose-200 bg-white px-4 py-2.5 text-sm font-medium text-rose-600 transition hover:border-rose-400 hover:bg-rose-50">
+              Logout
+            </button>
           </div>
         </header>
 
@@ -121,7 +172,7 @@ export default function DashboardPage() {
 
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           {stats.map((stat) => (
-            <div key={stat.label} className="card">
+            <div key={stat.label} className="rounded-2xl border border-[#dfe7df] bg-[#f5f7f5]/90 p-5 shadow-sm">
               <p className="text-sm text-slate-500">{stat.label}</p>
               <p className="mt-4 text-3xl font-bold text-slate-900">{stat.value}</p>
             </div>
@@ -129,7 +180,7 @@ export default function DashboardPage() {
         </div>
 
         <div className="mt-8 grid gap-6 lg:grid-cols-[1.5fr_0.8fr]">
-          <div className="card">
+          <div className="rounded-2xl border border-[#dfe7df] bg-[#f5f7f5]/90 p-6 shadow-sm">
             <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
               <h2 className="text-xl font-semibold text-slate-900">Recent assessments</h2>
               <div className="flex flex-col gap-2 sm:flex-row">
@@ -192,7 +243,7 @@ export default function DashboardPage() {
             )}
           </div>
 
-          <div className="card">
+          <div className="rounded-2xl border border-[#dfe7df] bg-[#f5f7f5]/90 p-6 shadow-sm">
             <h2 className="text-xl font-semibold text-slate-900">Insights</h2>
             <ul className="mt-6 space-y-4 text-sm text-slate-600">
               {insights.map((insight) => (
@@ -220,7 +271,10 @@ export default function DashboardPage() {
             </div>
           </div>
         </div>
-      </div>
-    </div>
+
+        <div className="mt-8">
+          <PersonalStats assessments={assessments} />
+        </div>
+      </div>    </div>
   );
 }

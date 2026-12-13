@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import api from '../lib/api';
 import useAuthStore from '../store/useAuthStore';
 import BackButton from '../components/BackButton';
@@ -16,14 +16,26 @@ const productCards = [
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { token, setAuth } = useAuthStore();
   const [form, setForm] = useState({ email: '', password: '' });
+  const [stage, setStage] = useState('credentials'); // 'credentials' | 'otp'
+  const [pendingEmail, setPendingEmail] = useState('');
+  const [otpCode, setOtpCode] = useState('');
 
   useEffect(() => {
-    if (token) {
-      navigate('/dashboard', { replace: true });
-    }
+    if (token) navigate('/dashboard', { replace: true });
   }, [token, navigate]);
+
+  // Pre-fill email and show success banner if coming from registration
+  const fromRegistration = location.state?.registered;
+  const registeredEmail = location.state?.email || '';
+  useEffect(() => {
+    if (fromRegistration && registeredEmail) {
+      setForm((f) => ({ ...f, email: registeredEmail }));
+    }
+  }, [fromRegistration, registeredEmail]);
+
   const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
@@ -37,6 +49,7 @@ export default function LoginPage() {
     setFieldErrors((current) => ({ ...current, [name]: '' }));
   };
 
+  // Step 1 — verify credentials, trigger OTP send
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError('');
@@ -46,32 +59,62 @@ export default function LoginPage() {
       password: requirePassword(form.password),
     });
     setFieldErrors(errors || {});
-    if (errors) {
-      return;
-    }
+    if (errors) return;
 
     setLoading(true);
-
     try {
-      const { data } = await api.post('/auth/login', {
+      await api.post('/auth/login', {
         email: normalizeEmail(form.email),
         password: form.password,
       });
-
-      setAuth(data.user, data.token, rememberMe);
-      navigate('/dashboard', { replace: true });
+      setPendingEmail(normalizeEmail(form.email));
+      setStage('otp');
     } catch (err) {
       const serverErrors = err.response?.data?.errors;
       if (serverErrors) {
         setFieldErrors(serverErrors);
-        if (serverErrors.password) {
-          setForm((current) => ({ ...current, password: '' }));
-        }
+        if (serverErrors.password) setForm((c) => ({ ...c, password: '' }));
       } else if (!err.response) {
         setError('Cannot reach the server. Check your connection and try again.');
       } else {
         setError(err.response.data?.message || 'Unable to sign in. Please try again.');
       }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Step 2 — verify OTP, receive token
+  const handleVerifyOtp = async (event) => {
+    event.preventDefault();
+    if (!otpCode.trim()) { setError('Enter the verification code.'); return; }
+    setLoading(true);
+    setError('');
+    try {
+      const { data } = await api.post('/auth/verify-login', {
+        email: pendingEmail,
+        code: otpCode.trim(),
+      });
+      setAuth(data.user, data.token, rememberMe);
+      navigate('/dashboard', { replace: true });
+    } catch (err) {
+      setError(err.response?.data?.message || 'Invalid or expired code. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      await api.post('/auth/login', {
+        email: form.email,
+        password: form.password,
+      });
+      setError('');
+    } catch {
+      setError('Could not resend the code. Please go back and sign in again.');
     } finally {
       setLoading(false);
     }
@@ -155,60 +198,110 @@ export default function LoginPage() {
               <p className="mt-3 text-base text-[#5e6f63]">Sign in to your account to continue.</p>
             </div>
 
+            {fromRegistration && stage === 'credentials' && (
+              <div className="mb-5 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+                ✅ Account created! Sign in with your new credentials.
+              </div>
+            )}
+
             {error && (
               <div className="mb-5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                 {error}
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-5" noValidate>
-              <FormField
-                icon="👤"
-                type="email"
-                name="email"
-                value={form.email}
-                onChange={handleChange}
-                placeholder="Email address"
-                autoComplete="email"
-                error={fieldErrors.email}
-              />
+            {stage === 'credentials' ? (
+              <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+                <FormField
+                  icon="👤"
+                  type="email"
+                  name="email"
+                  value={form.email}
+                  onChange={handleChange}
+                  placeholder="Email address"
+                  autoComplete="email"
+                  error={fieldErrors.email}
+                />
 
-              <FormField
-                icon="🔒"
-                type={showPassword ? 'text' : 'password'}
-                name="password"
-                value={form.password}
-                onChange={handleChange}
-                placeholder="Password"
-                autoComplete="current-password"
-                error={fieldErrors.password}
-                trailing={<PasswordToggle shown={showPassword} onToggle={() => setShowPassword((s) => !s)} />}
-              />
+                <FormField
+                  icon="🔒"
+                  type={showPassword ? 'text' : 'password'}
+                  name="password"
+                  value={form.password}
+                  onChange={handleChange}
+                  placeholder="Password"
+                  autoComplete="current-password"
+                  error={fieldErrors.password}
+                  trailing={<PasswordToggle shown={showPassword} onToggle={() => setShowPassword((s) => !s)} />}
+                />
 
-              <div className="flex items-center justify-between gap-3 text-sm text-[#536a5a]">
-                <label className="inline-flex cursor-pointer items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={rememberMe}
-                    onChange={(event) => setRememberMe(event.target.checked)}
-                    className="h-4 w-4 rounded border-[#b9c7be] accent-[#2c8f62]"
-                  />
-                  <span>Remember me</span>
-                </label>
+                <div className="flex items-center justify-between gap-3 text-sm text-[#536a5a]">
+                  <label className="inline-flex cursor-pointer items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={rememberMe}
+                      onChange={(event) => setRememberMe(event.target.checked)}
+                      className="h-4 w-4 rounded border-[#b9c7be] accent-[#2c8f62]"
+                    />
+                    <span>Remember me</span>
+                  </label>
+                  <Link to="/forgot-password" className="font-medium text-[#2c8f62] transition hover:text-[#206b4d]">
+                    Forgot password?
+                  </Link>
+                </div>
 
-                <Link to="/forgot-password" className="font-medium text-[#2c8f62] transition hover:text-[#206b4d]">
-                  Forgot password?
-                </Link>
-              </div>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="mt-4 flex w-full items-center justify-center rounded-2xl bg-[#a4c8a8] px-5 py-4 text-xl font-semibold text-[#152d24] shadow-[0_12px_28px_rgba(116,158,112,0.35)] transition hover:bg-[#8ab491] disabled:cursor-not-allowed disabled:opacity-70"
+                >
+                  {loading ? 'Sending code...' : 'Login →'}
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleVerifyOtp} className="space-y-5">
+                <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+                  📧 A verification code was sent to <strong>{pendingEmail}</strong>. Check your inbox.
+                </div>
 
-              <button
-                type="submit"
-                disabled={loading}
-                className="mt-4 flex w-full items-center justify-center rounded-2xl bg-[#a4c8a8] px-5 py-4 text-xl font-semibold text-[#152d24] shadow-[0_12px_28px_rgba(116,158,112,0.35)] transition hover:bg-[#8ab491] disabled:cursor-not-allowed disabled:opacity-70"
-              >
-                {loading ? 'Logging in...' : 'Login →'}
-              </button>
-            </form>
+                <FormField
+                  icon="🔐"
+                  type="text"
+                  name="loginOtp"
+                  inputMode="numeric"
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="Enter 6-digit code"
+                  inputClassName="text-center text-2xl font-bold tracking-[0.5rem]"
+                />
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="mt-2 flex w-full items-center justify-center rounded-2xl bg-[#a4c8a8] px-5 py-4 text-xl font-semibold text-[#152d24] shadow-[0_12px_28px_rgba(116,158,112,0.35)] transition hover:bg-[#8ab491] disabled:cursor-not-allowed disabled:opacity-70"
+                >
+                  {loading ? 'Verifying...' : 'Verify & Sign In →'}
+                </button>
+
+                <div className="flex items-center justify-between text-sm">
+                  <button
+                    type="button"
+                    onClick={() => { setStage('credentials'); setOtpCode(''); setError(''); }}
+                    className="font-medium text-[#536a5a] transition hover:text-[#1f2d27]"
+                  >
+                    ← Back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleResendOtp}
+                    disabled={loading}
+                    className="font-medium text-[#2c8f62] transition hover:text-[#206b4d]"
+                  >
+                    Resend code
+                  </button>
+                </div>
+              </form>
+            )}
 
             <p className="mt-7 text-center text-base text-[#405744]">
               New to SURI?{' '}

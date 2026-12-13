@@ -29,7 +29,7 @@ const validators = {
 
 export default function RegisterPage() {
   const navigate = useNavigate();
-  const { token, setAuth } = useAuthStore();
+  const { token } = useAuthStore();
   const [form, setForm] = useState({ name: '', email: '', password: '', confirmPassword: '' });
   const [fieldErrors, setFieldErrors] = useState({});
   const [verificationCode, setVerificationCode] = useState('');
@@ -114,22 +114,14 @@ export default function RegisterPage() {
     const data = await requestVerificationCode('Unable to create account.');
     if (data) {
       setStage('verification');
-      setInfo(
-        data.code
-          ? `Verification code sent for testing: ${data.code}. Use it below.`
-          : 'A 6-digit verification code has been sent to your email.',
-      );
+      setInfo('A 6-digit verification code has been sent to your email.');
     }
   };
 
   const handleResend = async () => {
     const data = await requestVerificationCode('Unable to resend verification code.');
     if (data) {
-      setInfo(
-        data.code
-          ? `A new test code has been generated: ${data.code}`
-          : 'A new verification code has been sent to your email.',
-      );
+      setInfo('A new verification code has been sent to your email.');
     }
   };
 
@@ -139,13 +131,13 @@ export default function RegisterPage() {
     setError('');
 
     try {
-      const { data } = await api.post('/auth/verify-registration', {
+      await api.post('/auth/verify-registration', {
         email: pendingEmail,
         code: verificationCode.trim(),
       });
 
-      setAuth(data.user, data.token, true);
-      navigate('/dashboard', { replace: true });
+      // Account created — send to login with a success message
+      navigate('/login', { replace: true, state: { registered: true, email: pendingEmail } });
     } catch (err) {
       setError(err.response?.data?.message || 'Unable to verify your account.');
     } finally {

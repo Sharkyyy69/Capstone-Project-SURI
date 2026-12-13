@@ -8,24 +8,37 @@ datasource db {
 }
 
 model User {
-  id        String       @id @default(cuid())
-  name      String
-  email     String       @unique
-  password  String
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
+  id         String       @id @default(cuid())
+  name       String
+  email      String       @unique
+  password   String
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
   Assessment Assessment[]
+  feedbacks  Feedback[]
 }
 
 model Assessment {
-  id             String   @id @default(cuid())
+  id             String     @id @default(cuid())
   userId         String
-  user           User     @relation(fields: [userId], references: [id])
+  user           User       @relation(fields: [userId], references: [id])
   productType    String
   itemName       String
   result         String
   score          Int
   recommendation String
   imageUrl       String?
-  createdAt      DateTime @default(now())
+  createdAt      DateTime   @default(now())
+  feedbacks      Feedback[]
+}
+
+model Feedback {
+  id               String     @id @default(cuid())
+  assessmentId     String
+  assessment       Assessment @relation(fields: [assessmentId], references: [id])
+  userId           String
+  user             User       @relation(fields: [userId], references: [id])
+  correctedResult  String
+  comment          String?
+  createdAt        DateTime   @default(now())
 }

@@ -56,7 +56,7 @@ export default function ForgotPasswordPage() {
       });
 
       setMessage(
-        data.code ? `${data.message} Use code ${data.code} to continue.` : data.message,
+        data.message,
       );
       setStep('reset');
     } catch (err) {

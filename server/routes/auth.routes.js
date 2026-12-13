@@ -16,6 +16,7 @@ import {
 const router = express.Router();
 const pendingRegistrations = new Map();
 const pendingPasswordResets = new Map();
+const pendingLoginOtps = new Map();
 
 // Built on first use so it always sees the loaded SMTP env vars,
 // regardless of when this module is imported.
@@ -105,6 +106,13 @@ const EMAILS = {
     detail: 'Use the code below to continue with your password reset. This code expires in 10 minutes and can only be used once.',
     footer: 'If you did not request this reset, please contact support immediately.',
   },
+  loginOtp: {
+    subject: 'Your SURI login code',
+    title: 'Verify your login',
+    intro: 'A sign-in attempt was made to your SURI account. Use the code below to complete your login.',
+    detail: 'This code expires in 10 minutes. If you did not attempt to sign in, please secure your account immediately.',
+    footer: 'SURI Security Team',
+  },
 };
 
 // Emails a one-time code using one of the EMAILS templates; returns whether it was sent.
@@ -132,88 +140,93 @@ async function sendCodeEmail(kind, email, code) {
 }
 
 router.post('/register', async (req, res) => {
-  const name = normalizeName(req.body.name);
-  const email = normalizeEmail(req.body.email);
-  const password = String(req.body.password || '');
+  try {
+    const name = normalizeName(req.body.name);
+    const email = normalizeEmail(req.body.email);
+    const password = String(req.body.password || '');
 
-  if (rejectInvalid(res, {
-    name: validateName(name),
-    email: validateEmail(email),
-    password: validatePassword(password),
-  })) return;
+    if (rejectInvalid(res, {
+      name: validateName(name),
+      email: validateEmail(email),
+      password: validatePassword(password),
+    })) return;
 
-  const existingUser = await prisma.user.findUnique({ where: { email } });
+    const existingUser = await prisma.user.findUnique({ where: { email } });
 
-  if (existingUser) {
-    const message = 'A user with this email already exists.';
-    return res.status(409).json({ message, errors: { email: message } });
+    if (existingUser) {
+      const message = 'A user with this email already exists.';
+      return res.status(409).json({ message, errors: { email: message } });
+    }
+
+    const verificationCode = generateVerificationCode();
+    const passwordHash = await bcrypt.hash(password, 10);
+    const expiresAt = Date.now() + 10 * 60 * 1000;
+
+    pendingRegistrations.set(email, {
+      name,
+      email,
+      passwordHash,
+      code: verificationCode,
+      expiresAt,
+    });
+
+    const sent = await sendCodeEmail('verification', email, verificationCode);
+    const shouldExposeCode = process.env.NODE_ENV !== 'production' || !sent;
+
+    return res.status(200).json({
+      message: 'Verification code sent to your email address.',
+      email,
+      code: shouldExposeCode ? verificationCode : undefined,
+    });
+  } catch (err) {
+    console.error('Register error:', err.message, err.code);
+    return res.status(500).json({ message: `Unable to create account: ${err.message}` });
   }
-
-  const verificationCode = generateVerificationCode();
-  const passwordHash = await bcrypt.hash(password, 10);
-  const expiresAt = Date.now() + 10 * 60 * 1000;
-
-  pendingRegistrations.set(email, {
-    name,
-    email,
-    passwordHash,
-    code: verificationCode,
-    expiresAt,
-  });
-
-  const sent = await sendCodeEmail('verification', email, verificationCode);
-  const shouldExposeCode = process.env.NODE_ENV !== 'production' || !sent;
-
-  return res.status(200).json({
-    message: 'Verification code sent to your email address.',
-    email,
-    code: shouldExposeCode ? verificationCode : undefined,
-  });
 });
 
 router.post('/verify-registration', async (req, res) => {
-  const email = normalizeEmail(req.body.email);
-  const code = String(req.body.code || '').trim();
+  try {
+    const email = normalizeEmail(req.body.email);
+    const code = String(req.body.code || '').trim();
 
-  if (!email || !code) {
-    return res.status(400).json({ message: 'Email and verification code are required.' });
-  }
+    if (!email || !code) {
+      return res.status(400).json({ message: 'Email and verification code are required.' });
+    }
 
-  const pending = pendingRegistrations.get(email);
+    const pending = pendingRegistrations.get(email);
 
-  if (!pending) {
-    return res.status(400).json({ message: 'No pending registration was found for this email.' });
-  }
+    if (!pending) {
+      return res.status(400).json({ message: 'No pending registration was found for this email.' });
+    }
 
-  if (Date.now() > pending.expiresAt) {
+    if (Date.now() > pending.expiresAt) {
+      pendingRegistrations.delete(email);
+      return res.status(400).json({ message: 'The verification code has expired. Please register again.' });
+    }
+
+    if (pending.code !== code) {
+      return res.status(400).json({ message: 'The verification code is invalid.' });
+    }
+
+    const user = await prisma.user.create({
+      data: {
+        name: pending.name,
+        email: pending.email,
+        password: pending.passwordHash,
+      },
+    });
+
     pendingRegistrations.delete(email);
-    return res.status(400).json({ message: 'The verification code has expired. Please register again.' });
+    const token = createToken(user);
+
+    return res.status(201).json({
+      token,
+      user: { id: user.id, name: user.name, email: user.email },
+    });
+  } catch (err) {
+    console.error('Verify registration error:', err);
+    return res.status(500).json({ message: 'Unable to verify your account. Please try again.' });
   }
-
-  if (pending.code !== code) {
-    return res.status(400).json({ message: 'The verification code is invalid.' });
-  }
-
-  const user = await prisma.user.create({
-    data: {
-      name: pending.name,
-      email: pending.email,
-      password: pending.passwordHash,
-    },
-  });
-
-  pendingRegistrations.delete(email);
-
-  const token = createToken(user);
-
-  return res.status(201).json({
-    token,
-    user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-    },
-  });
 });
 
 router.post('/forgot-password', async (req, res) => {
@@ -291,36 +304,82 @@ router.post('/reset-password', async (req, res) => {
 });
 
 router.post('/login', async (req, res) => {
-  const email = normalizeEmail(req.body.email);
-  const password = String(req.body.password || '');
+  try {
+    const email = normalizeEmail(req.body.email);
+    const password = String(req.body.password || '');
 
-  if (rejectInvalid(res, {
-    email: validateEmail(email),
-    password: requirePassword(password),
-  })) return;
+    if (rejectInvalid(res, {
+      email: validateEmail(email),
+      password: requirePassword(password),
+    })) return;
 
-  const user = await prisma.user.findUnique({ where: { email } });
+    const user = await prisma.user.findUnique({ where: { email } });
 
-  if (!user) {
-    const message = 'No account was found with that email address.';
-    return res.status(401).json({ message, errors: { email: message } });
+    if (!user) {
+      const message = 'No account was found with that email address.';
+      return res.status(401).json({ message, errors: { email: message } });
+    }
+
+    if (!(await bcrypt.compare(password, user.password))) {
+      const message = 'Incorrect password. Please try again.';
+      return res.status(401).json({ message, errors: { password: message } });
+    }
+
+    // Credentials are valid — issue a login OTP instead of a token
+    const otpCode = generateVerificationCode();
+    const expiresAt = Date.now() + 10 * 60 * 1000;
+    pendingLoginOtps.set(email, { userId: user.id, code: otpCode, expiresAt });
+
+    await sendCodeEmail('loginOtp', email, otpCode);
+
+    return res.json({ message: 'A login verification code has been sent to your email.', email });
+  } catch (err) {
+    console.error('Login error:', err);
+    return res.status(500).json({ message: 'Unable to sign in. Please try again.' });
   }
+});
 
-  if (!(await bcrypt.compare(password, user.password))) {
-    const message = 'Incorrect password. Please try again.';
-    return res.status(401).json({ message, errors: { password: message } });
+router.post('/verify-login', async (req, res) => {
+  try {
+    const email = normalizeEmail(req.body.email);
+    const code = String(req.body.code || '').trim();
+
+    if (!email || !code) {
+      return res.status(400).json({ message: 'Email and verification code are required.' });
+    }
+
+    const pending = pendingLoginOtps.get(email);
+
+    if (!pending) {
+      return res.status(400).json({ message: 'No pending login was found. Please sign in again.' });
+    }
+
+    if (Date.now() > pending.expiresAt) {
+      pendingLoginOtps.delete(email);
+      return res.status(400).json({ message: 'The login code has expired. Please sign in again.' });
+    }
+
+    if (pending.code !== code) {
+      return res.status(400).json({ message: 'The login code is invalid.' });
+    }
+
+    const user = await prisma.user.findUnique({ where: { id: pending.userId } });
+    if (!user) {
+      pendingLoginOtps.delete(email);
+      return res.status(404).json({ message: 'Account not found.' });
+    }
+
+    pendingLoginOtps.delete(email);
+    const token = createToken(user);
+
+    return res.json({
+      token,
+      user: { id: user.id, name: user.name, email: user.email },
+    });
+  } catch (err) {
+    console.error('Verify login error:', err);
+    return res.status(500).json({ message: 'Unable to verify login. Please try again.' });
   }
-
-  const token = createToken(user);
-
-  return res.json({
-    token,
-    user: {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-    },
-  });
 });
 
 export default router;

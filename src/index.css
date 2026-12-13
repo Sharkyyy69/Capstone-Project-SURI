@@ -5,7 +5,11 @@
 :root {
   color: #0f172a;
   background: #f8fafc;
-  font-family: 'Inter', 'Segoe UI', sans-serif;
+  font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  font-feature-settings: 'cv11', 'ss01';
+  font-variation-settings: 'opsz' 32;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   line-height: 1.5;
   font-weight: 400;
 }
@@ -58,3 +62,74 @@ body {
     font-size: 3rem;
   }
 }
+
+/* ── Dark Mode ───────────────────────────────────────────────────────────── */
+html.dark {
+  color-scheme: dark;
+}
+
+.dark body {
+  background: #0f172a;
+  color: #e2e8f0;
+}
+
+.dark .card {
+  @apply border-slate-700 bg-slate-800;
+}
+
+.dark .btn-secondary {
+  @apply border-slate-600 bg-slate-700 text-slate-200 hover:bg-slate-600;
+}
+
+/* Page backgrounds */
+.dark .min-h-screen {
+  background-color: #0f172a;
+}
+
+/* Inputs & selects */
+.dark input,
+.dark select,
+.dark textarea {
+  background-color: #1e293b;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+
+.dark input::placeholder,
+.dark textarea::placeholder {
+  color: #64748b;
+}
+
+/* Slate utility overrides in dark mode */
+.dark .text-slate-900 { color: #f1f5f9; }
+.dark .text-slate-800 { color: #e2e8f0; }
+.dark .text-slate-700 { color: #cbd5e1; }
+.dark .text-slate-600 { color: #94a3b8; }
+.dark .text-slate-500 { color: #64748b; }
+.dark .bg-slate-50  { background-color: #1e293b; }
+.dark .bg-slate-100 { background-color: #1e293b; }
+.dark .bg-white     { background-color: #1e293b; }
+.dark .border-slate-200 { border-color: #334155; }
+.dark .border-slate-300 { border-color: #475569; }
+
+/* ── Color Blind Mode (Deuteranopia-safe) ────────────────────────────────── */
+
+/*
+  Applies a CSS filter that shifts the hue to simulate deuteranopia-safe
+  rendering. The hue-rotate + saturate combination remaps red/green to
+  blue/yellow, which are distinguishable by people with red-green colour
+  blindness.
+*/
+html.color-blind {
+  filter: hue-rotate(90deg) saturate(0.6);
+}
+
+/*
+  Override the result badge colours with high-contrast, blue/yellow/purple
+  safe palette so Fresh / Spoiled / Overripe are clearly distinguishable
+  without relying on red vs green.
+*/
+html.color-blind .cb-fresh        { background-color: #0077bb !important; color: #fff !important; border-color: #005f99 !important; }
+html.color-blind .cb-overripe     { background-color: #ee7733 !important; color: #fff !important; border-color: #cc5500 !important; }
+html.color-blind .cb-spoiled      { background-color: #aa3377 !important; color: #fff !important; border-color: #882255 !important; }
+html.color-blind .cb-questionable { background-color: #ccbb44 !important; color: #000 !important; border-color: #aa9900 !important; }

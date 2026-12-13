@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import BackButton from '../components/BackButton';
+import ConfidenceScore from '../components/ConfidenceScore';
+import FeedbackForm from '../components/FeedbackForm';
+import FreshnessEstimate from '../components/FreshnessEstimate';
+import FreshnessTips from '../components/FreshnessTips';
+import { generateReport } from '../lib/generateReport';
 import api from '../lib/api';
 
 export default function ScannerPage() {
@@ -234,16 +239,31 @@ export default function ScannerPage() {
                     </div>
                   ) : assessment ? (
                     <>
-                      <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+                      <div className={`rounded-2xl border p-4 ${
+                        assessment.result === 'Fresh'        ? 'border-emerald-200 bg-emerald-50 cb-fresh' :
+                        assessment.result === 'Overripe'     ? 'border-orange-200 bg-orange-50 cb-overripe' :
+                        assessment.result === 'Spoiled'      ? 'border-rose-200 bg-rose-50 cb-spoiled' :
+                        'border-amber-200 bg-amber-50 cb-questionable'
+                      }`}>
                         <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">Classification</p>
                         <p className="mt-1 text-lg font-bold text-emerald-900">{assessment.result}</p>
                       </div>
+                      <ConfidenceScore score={assessment.score} result={assessment.result} />
+                      <FreshnessEstimate score={assessment.score} result={assessment.result} productType={assessment.productType} />
                       <dl className="space-y-3 text-sm">
                         <div className="flex justify-between gap-4 border-b border-slate-100 pb-3"><dt className="text-slate-500">Category</dt><dd className="font-semibold capitalize text-slate-900">{assessment.productType}</dd></div>
                         <div className="flex justify-between gap-4 border-b border-slate-100 pb-3"><dt className="text-slate-500">Item</dt><dd className="font-semibold text-slate-900">{assessment.itemName}</dd></div>
                         <div className="flex justify-between gap-4"><dt className="text-slate-500">Freshness score</dt><dd className="font-semibold text-slate-900">{assessment.score}%</dd></div>
                       </dl>
                       <div className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600"><p className="font-semibold text-slate-800">Recommendation</p><p className="mt-1">{assessment.recommendation}</p></div>
+                      <button
+                        type="button"
+                        onClick={() => generateReport(assessment, capturedImage)}
+                        className="w-full rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-100"
+                      >
+                        📄 Download PDF Report
+                      </button>
+                      <FeedbackForm assessmentId={assessment.id} currentResult={assessment.result} />
                     </>
                   ) : (
                     <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">The scan could not be completed.</div>
@@ -257,6 +277,12 @@ export default function ScannerPage() {
             </div>
           </aside>
         </div>
+
+        {assessment && analysisState === 'complete' && (
+          <div className="mt-6">
+            <FreshnessTips result={assessment.result} productType={assessment.productType} itemName={assessment.itemName} />
+          </div>
+        )}
       </div>
     </div>
   );
