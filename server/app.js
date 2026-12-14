@@ -1,5 +1,12 @@
 // First import, so .env is loaded before any other module reads process.env.
-import 'dotenv/config';
+// Load from project root regardless of which directory the server is started from.
+import { config } from 'dotenv';
+import { fileURLToPath } from 'url';
+import { dirname, resolve } from 'path';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+config({ path: resolve(__dirname, '../.env') });
+
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
