@@ -21,6 +21,7 @@
     "prisma:seed": "node prisma/seed.js"
   },
   "dependencies": {
+    "@iconify/react": "^6.0.5",
     "@prisma/adapter-pg": "^5.22.0",
     "@prisma/client": "^5.22.0",
     "axios": "^1.7.7",
