@@ -1,4 +1,4 @@
-# SURI — AI-Assisted Freshness Assessment for Fruits and Meat
+# SURI | AI-Assisted Freshness Assessment for Fruits and Meat
 
 SURI is an AI-assisted web application that helps consumers assess the visible freshness of fruits and meat before purchase. It uses image-based analysis to classify products, estimate remaining freshness, and provide handling recommendations.
 
