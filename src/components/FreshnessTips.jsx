@@ -1,3 +1,5 @@
+import { describeResult } from '../lib/freshness';
+
 /**
  * FreshnessTips — explains WHY the item was classified as it was,
  * and shows food-safety handling tips per product type.
@@ -39,44 +41,30 @@ const safetyTips = {
   ],
 };
 
-const resultStyles = {
-  Fresh:        { bg: 'bg-emerald-50', border: 'border-emerald-200', icon: '✅', title: 'text-emerald-800' },
-  Overripe:     { bg: 'bg-orange-50',  border: 'border-orange-200',  icon: '⚠️', title: 'text-orange-800' },
-  Spoiled:      { bg: 'bg-rose-50',    border: 'border-rose-200',    icon: '🚫', title: 'text-rose-800'   },
-  Questionable: { bg: 'bg-amber-50',   border: 'border-amber-200',   icon: '🔍', title: 'text-amber-800'  },
-};
-
 export default function FreshnessTips({ result = '', productType = 'fruit', itemName = '' }) {
   const type = productType === 'meat' ? 'meat' : 'fruit';
   const explanation = explanations[type][result] || 'No explanation available for this classification.';
   const tips = safetyTips[type];
-  const style = resultStyles[result] || resultStyles.Questionable;
+
+  const label = describeResult(result, productType).label.toLowerCase();
 
   return (
-    <div className="space-y-4">
-      {/* Why was it classified this way? */}
-      <div className={`rounded-2xl border ${style.border} ${style.bg} p-5`}>
-        <p className={`flex items-center gap-2 text-sm font-semibold uppercase tracking-wider ${style.title}`}>
-          <span>{style.icon}</span>
-          Why {itemName || productType} was classified as {result}
-        </p>
-        <p className="mt-2 text-sm leading-relaxed text-slate-700">{explanation}</p>
-      </div>
+    <div className="grid gap-4 md:grid-cols-2">
+      <section className="rounded-xl border border-line bg-paper px-5 py-4">
+        <h2 className="font-bold">
+          Why this {(itemName || productType).toLowerCase()} looks {label}
+        </h2>
+        <p className="mt-1.5 text-muted">{explanation}</p>
+      </section>
 
-      {/* Food safety tips */}
-      <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
-        <p className="text-sm font-semibold uppercase tracking-wider text-slate-600">
-          🛡️ {type === 'meat' ? 'Meat' : 'Fruit'} Safety Guidelines
-        </p>
-        <ul className="mt-3 space-y-2">
+      <section className="rounded-xl border border-line bg-paper px-5 py-4">
+        <h2 className="font-bold">Handling {type === 'meat' ? 'meat' : 'fruit'} safely</h2>
+        <ul className="mt-1.5 list-disc space-y-1 pl-5 text-muted">
           {tips.map((tip) => (
-            <li key={tip} className="flex gap-2 text-sm text-slate-600">
-              <span className="mt-0.5 shrink-0 text-emerald-500">•</span>
-              {tip}
-            </li>
+            <li key={tip}>{tip}</li>
           ))}
         </ul>
-      </div>
+      </section>
     </div>
   );
 }

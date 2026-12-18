@@ -1,26 +1,34 @@
-// Icon + input row used by the auth forms, with an inline error (or hint) below it.
-export default function FormField({ icon, error, hint, trailing, inputClassName = '', ...inputProps }) {
+import { Icon } from '@iconify/react';
+
+// Labelled input used by the auth forms, with an inline error (or hint) below it.
+// `label` defaults to the placeholder text, so the field always has a visible name.
+export default function FormField({ label, icon: _icon, error, hint, trailing, inputClassName = '', placeholder, ...inputProps }) {
+  const id = `field-${inputProps.name}`;
   const messageId = `${inputProps.name}-message`;
   const message = error || hint;
 
   return (
     <div>
+      <label htmlFor={id} className="mb-1 block font-bold">
+        {label || placeholder}
+      </label>
       <div
-        className={`flex items-center gap-3 rounded-2xl border bg-[#f9f9f8] px-4 py-3 text-[#7a857d] shadow-inner ${
-          error ? 'border-red-300 ring-1 ring-red-200' : 'border-[#dfe4de]'
+        className={`flex items-center gap-2 rounded-lg border-2 bg-paper px-3 focus-within:border-ink ${
+          error ? 'border-plum' : 'border-line'
         }`}
       >
-        <span className="text-xl">{icon}</span>
         <input
           {...inputProps}
+          id={id}
           aria-invalid={Boolean(error)}
           aria-describedby={message ? messageId : undefined}
-          className={`w-full border-0 bg-transparent text-base text-slate-800 placeholder:text-slate-400 focus:outline-none ${inputClassName}`}
+          className={`h-12 w-full border-0 bg-transparent text-ink outline-none ${inputClassName}`}
         />
         {trailing}
       </div>
       {message && (
-        <p id={messageId} className={`mt-1.5 px-2 text-sm ${error ? 'text-red-600' : 'text-[#6b7c70]'}`}>
+        <p id={messageId} className={`mt-1 flex items-start gap-1.5 text-sm ${error ? 'font-semibold text-plum' : 'text-muted'}`}>
+          {error && <Icon icon="lucide:circle-alert" className="mt-0.5 h-4 w-4 shrink-0" />}
           {message}
         </p>
       )}
@@ -33,10 +41,10 @@ export function PasswordToggle({ shown, onToggle }) {
     <button
       type="button"
       onClick={onToggle}
-      className="text-lg text-[#7a857d] transition hover:text-[#2d4e3d]"
+      className="flex h-9 items-center gap-1 rounded-md px-2 text-sm font-semibold text-muted hover:text-ink"
       aria-label={shown ? 'Hide password' : 'Show password'}
     >
-      {shown ? '◉' : '◌'}
+      <Icon icon={shown ? 'lucide:eye-off' : 'lucide:eye'} className="h-5 w-5" />
     </button>
   );
 }

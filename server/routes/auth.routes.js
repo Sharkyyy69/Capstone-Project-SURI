@@ -1,4 +1,5 @@
 import express from 'express';
+import { protect } from '../middleware/auth.js';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import nodemailer from 'nodemailer';
@@ -44,7 +45,7 @@ function rejectInvalid(res, checks) {
 
 function createToken(user) {
   return jwt.sign(
-    { id: user.id, email: user.email },
+    { id: user.id, email: user.email, role: user.role },
     process.env.JWT_SECRET || 'development-secret',
     { expiresIn: '7d' },
   );
@@ -221,7 +222,7 @@ router.post('/verify-registration', async (req, res) => {
 
     return res.status(201).json({
       token,
-      user: { id: user.id, name: user.name, email: user.email },
+      user: { id: user.id, name: user.name, email: user.email, role: user.role },
     });
   } catch (err) {
     console.error('Verify registration error:', err);
@@ -374,12 +375,22 @@ router.post('/verify-login', async (req, res) => {
 
     return res.json({
       token,
-      user: { id: user.id, name: user.name, email: user.email },
+      user: { id: user.id, name: user.name, email: user.email, role: user.role },
     });
   } catch (err) {
     console.error('Verify login error:', err);
     return res.status(500).json({ message: 'Unable to verify login. Please try again.' });
   }
+});
+
+// Current account, so the app can pick up a role change without a new sign-in.
+router.get('/me', protect, async (req, res) => {
+  const user = await prisma.user.findUnique({
+    where: { id: req.user.id },
+    select: { id: true, name: true, email: true, role: true },
+  });
+  if (!user) return res.status(404).json({ message: 'Account not found.' });
+  return res.json({ user });
 });
 
 export default router;

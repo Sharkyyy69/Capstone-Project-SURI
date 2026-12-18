@@ -35,6 +35,21 @@ const useAuthStore = create((set) => ({
 
     set({ user, token });
   },
+  // Refresh the signed-in user's details (for example a role change) without signing in again.
+  updateUser: (user) => {
+    if (typeof window !== 'undefined') {
+      const stored = window.localStorage.getItem(STORAGE_KEY);
+      if (stored) {
+        try {
+          const parsed = JSON.parse(stored);
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...parsed, user }));
+        } catch {
+          // Leave malformed storage alone; the in-memory user is still updated.
+        }
+      }
+    }
+    set({ user });
+  },
   clearAuth: () => {
     if (typeof window !== 'undefined') {
       window.localStorage.removeItem(STORAGE_KEY);
