@@ -13,13 +13,17 @@ export default function LoginPage() {
   const location = useLocation();
   const { token, setAuth } = useAuthStore();
   const [form, setForm] = useState({ email: '', password: '' });
-  const [stage, setStage] = useState('credentials'); // 'credentials' | 'otp'
+  const [stage, setStage] = useState('credentials'); // 'credentials' | 'otp' | 'pick'
   const [pendingEmail, setPendingEmail] = useState('');
   const [otpCode, setOtpCode] = useState('');
+  const [pendingUser, setPendingUser] = useState(null); // held until admin picks destination
+
+  const [pendingToken, setPendingToken] = useState(null); // held for admin until they pick
 
   useEffect(() => {
-    if (token) navigate(homePathFor(useAuthStore.getState().user), { replace: true });
-  }, [token, navigate]);
+    // Only auto-redirect if we're not on the pick screen (admin choosing destination)
+    if (token && stage !== 'pick') navigate(homePathFor(useAuthStore.getState().user), { replace: true });
+  }, [token, navigate, stage]);
 
   // Pre-fill email and show success banner if coming from registration
   const fromRegistration = location.state?.registered;
@@ -30,7 +34,7 @@ export default function LoginPage() {
     }
   }, [fromRegistration, registeredEmail]);
 
-  const [rememberMe, setRememberMe] = useState(true);
+  const [rememberMe, setRememberMe] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
@@ -89,8 +93,16 @@ export default function LoginPage() {
         email: pendingEmail,
         code: otpCode.trim(),
       });
-      setAuth(data.user, data.token, rememberMe);
-      navigate(homePathFor(data.user), { replace: true });
+      // Admins get to choose where to go — defer setAuth until they pick.
+      // Regular users get logged in and redirected immediately.
+      if (data.user?.role === 'admin') {
+        setPendingUser(data.user);
+        setPendingToken({ user: data.user, token: data.token });
+        setStage('pick');
+      } else {
+        setAuth(data.user, data.token, rememberMe);
+        navigate('/dashboard', { replace: true });
+      }
     } catch (err) {
       setError(err.response?.data?.message || 'Invalid or expired code. Please try again.');
     } finally {
@@ -116,8 +128,12 @@ export default function LoginPage() {
 
   return (
     <AuthLayout
-      title={stage === 'otp' ? 'Enter your code' : 'Sign in'}
-      subtitle={stage === 'otp' ? `We sent a 6-digit code to ${pendingEmail}.` : 'Welcome back. Sign in to check products and see your history.'}
+      title={stage === 'otp' ? 'Enter your code' : stage === 'pick' ? `Welcome, ${pendingUser?.name?.split(' ')[0] || 'Admin'}` : 'Sign in'}
+      subtitle={
+        stage === 'otp' ? `We sent a 6-digit code to ${pendingEmail}.` :
+        stage === 'pick' ? 'Your account has admin access. Where would you like to go?' :
+        'Welcome back. Sign in to check products and see your history.'
+      }
       back={<BackButton to="/" label="Home" />}
       footer={(
         <p>
@@ -169,7 +185,7 @@ export default function LoginPage() {
             {loading ? 'Sending code…' : 'Sign in'}
           </button>
         </form>
-      ) : (
+      ) : stage === 'otp' ? (
         <form onSubmit={handleVerifyOtp} className="space-y-4">
           <FormField
             type="text"
@@ -197,6 +213,43 @@ export default function LoginPage() {
             </button>
           </div>
         </form>
+      ) : (
+        /* ── Admin destination picker ── */
+        <div className="space-y-3">
+          <button
+            type="button"
+            onClick={() => {
+              setAuth(pendingToken.user, pendingToken.token, rememberMe);
+              navigate('/admin', { replace: true });
+            }}
+            className="group flex w-full items-center gap-4 rounded-2xl border-2 border-[#1E5A43] bg-[#1E5A43] p-5 text-left shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl"
+          >
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-white/15 text-3xl">
+              🛡️
+            </span>
+            <span>
+              <span className="block text-lg font-bold text-white">User Management</span>
+              <span className="block text-sm text-white/70">Manage accounts, view all checks, review feedback.</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setAuth(pendingToken.user, pendingToken.token, rememberMe);
+              navigate('/dashboard', { replace: true });
+            }}
+            className="group flex w-full items-center gap-4 rounded-2xl border-2 border-[#1E5A43] bg-white p-5 text-left shadow-md transition-all duration-200 hover:-translate-y-1 hover:shadow-xl"
+          >
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[#edf4ee] text-3xl">
+              🍎
+            </span>
+            <span>
+              <span className="block text-lg font-bold text-[#1E5A43]">Main Dashboard</span>
+              <span className="block text-sm text-[#5a7a63]">Check products, view your personal assessment history.</span>
+            </span>
+          </button>
+        </div>
       )}
     </AuthLayout>
   );
