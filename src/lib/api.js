@@ -13,14 +13,12 @@ api.interceptors.request.use((config) => {
   }
 
   try {
-    const stored = window.localStorage.getItem('suri-auth');
-    if (!stored) {
-      return config;
-    }
+    const raw =
+      window.localStorage.getItem('suri-auth') ||
+      window.sessionStorage.getItem('suri-auth-session');
+    if (!raw) return config;
 
-    const parsed = JSON.parse(stored);
-    const token = parsed?.token;
-
+    const token = JSON.parse(raw)?.token;
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -40,6 +38,7 @@ api.interceptors.response.use(
 
     if (error.response?.status === 401 && sentToken && typeof window !== 'undefined') {
       window.localStorage.removeItem('suri-auth');
+      window.sessionStorage.removeItem('suri-auth-session');
       window.location.href = '/login';
     }
 

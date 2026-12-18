@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../lib/api';
 import BackButton from '../components/BackButton';
+import AuthLayout, { Notice, primaryButton } from '../components/AuthLayout';
 import FormField from '../components/FormField';
 import {
   PASSWORD_HINT,
@@ -97,111 +98,67 @@ export default function ForgotPasswordPage() {
   const showRequestForm = step === 'request';
 
   return (
-    <div className="min-h-screen bg-[#eef3ee] px-4 py-10 text-slate-800 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-xl rounded-[2rem] border border-[#dfe7df] bg-[#f5f7f5]/90 p-6 shadow-[0_15px_45px_rgba(32,61,44,0.08)] sm:p-8">
-        <div className="mb-8 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 rounded-[1.25rem] border border-[#cfe1d2] bg-[#f0f5f0] px-4 py-3 shadow-sm">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#2e8b5d] text-lg font-black text-white">
-              🍊
-            </div>
-            <span className="text-[1.5rem] font-black tracking-[-0.05em] text-[#1d3f2f]">SURI</span>
-          </div>
+    <AuthLayout
+      title={showRequestForm ? 'Reset your password' : 'Choose a new password'}
+      subtitle={showRequestForm ? 'Enter your email and we will send you a reset code.' : 'Enter the code from your email, then your new password.'}
+      back={<BackButton to="/login" label="Sign in" />}
+    >
+      {error && <Notice>{error}</Notice>}
+      {message && <Notice tone="success">{message}</Notice>}
 
-          <BackButton to="/login" label="Back to sign in" />
-        </div>
-
-        <div className="mb-8 text-center">
-          <h1 className="text-[2.4rem] font-black tracking-[-0.05em] text-[#1e2b22]">
-            {showRequestForm ? 'Reset your password' : 'Verify your account'}
-          </h1>
-          <p className="mt-3 text-base text-[#5e6f63]">
-            {showRequestForm
-              ? 'Enter your email and we will send a reset code.'
-              : 'Enter the code we sent and choose a new password.'}
-          </p>
-        </div>
-
-        {error && (
-          <div className="mb-5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-            {error}
-          </div>
-        )}
-
-        {message && (
-          <div className="mb-5 rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
-            {message}
-          </div>
-        )}
-
-        {showRequestForm ? (
-          <form onSubmit={handleRequestCode} className="space-y-5" noValidate>
-            <FormField
-              icon="✉️"
-              type="email"
-              name="email"
-              value={form.email}
-              onChange={handleChange}
-              placeholder="Email address"
-              autoComplete="email"
-              error={fieldErrors.email}
-            />
-
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="flex w-full items-center justify-center rounded-2xl bg-[#a4c8a8] px-5 py-4 text-lg font-semibold text-[#152d24] shadow-[0_12px_28px_rgba(116,158,112,0.35)] transition hover:bg-[#8ab491] disabled:cursor-not-allowed disabled:opacity-70"
-            >
-              {isLoading ? 'Sending...' : 'Send reset code'}
-            </button>
-          </form>
-        ) : (
-          <form onSubmit={handleResetPassword} className="space-y-5" noValidate>
-            <FormField
-              icon="🔑"
-              type="text"
-              name="code"
-              value={form.code}
-              onChange={handleChange}
-              placeholder="Reset code"
-              autoComplete="one-time-code"
-              error={fieldErrors.code}
-            />
-
-            <FormField
-              icon="🔒"
-              type="password"
-              name="password"
-              value={form.password}
-              onChange={handleChange}
-              placeholder="New password"
-              autoComplete="new-password"
-              maxLength={PASSWORD_MAX}
-              error={fieldErrors.password}
-              hint={PASSWORD_HINT}
-            />
-
-            <FormField
-              icon="🔒"
-              type="password"
-              name="confirmPassword"
-              value={form.confirmPassword}
-              onChange={handleChange}
-              placeholder="Confirm new password"
-              autoComplete="new-password"
-              maxLength={PASSWORD_MAX}
-              error={fieldErrors.confirmPassword}
-            />
-
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="flex w-full items-center justify-center rounded-2xl bg-[#a4c8a8] px-5 py-4 text-lg font-semibold text-[#152d24] shadow-[0_12px_28px_rgba(116,158,112,0.35)] transition hover:bg-[#8ab491] disabled:cursor-not-allowed disabled:opacity-70"
-            >
-              {isLoading ? 'Updating...' : 'Update password'}
-            </button>
-          </form>
-        )}
-      </div>
-    </div>
+      {showRequestForm ? (
+        <form onSubmit={handleRequestCode} className="space-y-4" noValidate>
+          <FormField
+            type="email"
+            name="email"
+            label="Email"
+            value={form.email}
+            onChange={handleChange}
+            autoComplete="email"
+            error={fieldErrors.email}
+          />
+          <button type="submit" disabled={isLoading} className={primaryButton}>
+            {isLoading ? 'Sending…' : 'Send reset code'}
+          </button>
+        </form>
+      ) : (
+        <form onSubmit={handleResetPassword} className="space-y-4" noValidate>
+          <FormField
+            type="text"
+            name="code"
+            label="Reset code"
+            inputMode="numeric"
+            value={form.code}
+            onChange={handleChange}
+            autoComplete="one-time-code"
+            error={fieldErrors.code}
+          />
+          <FormField
+            type="password"
+            name="password"
+            label="New password"
+            value={form.password}
+            onChange={handleChange}
+            autoComplete="new-password"
+            maxLength={PASSWORD_MAX}
+            error={fieldErrors.password}
+            hint={PASSWORD_HINT}
+          />
+          <FormField
+            type="password"
+            name="confirmPassword"
+            label="Type the new password again"
+            value={form.confirmPassword}
+            onChange={handleChange}
+            autoComplete="new-password"
+            maxLength={PASSWORD_MAX}
+            error={fieldErrors.confirmPassword}
+          />
+          <button type="submit" disabled={isLoading} className={primaryButton}>
+            {isLoading ? 'Saving…' : 'Save new password'}
+          </button>
+        </form>
+      )}
+    </AuthLayout>
   );
 }

@@ -1,12 +1,10 @@
 import { Link } from 'react-router-dom';
+import { Icon } from '@iconify/react';
 
 export default function BackButton({ to = '/dashboard', label = 'Back to dashboard', className = '' }) {
   return (
-    <Link
-      to={to}
-      className={`inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:border-emerald-500 hover:text-emerald-700 ${className}`}
-    >
-      <span aria-hidden="true">←</span>
+    <Link to={to} className={`inline-flex items-center gap-1.5 font-semibold text-muted hover:text-ink ${className}`}>
+      <Icon icon="lucide:arrow-left" className="h-4 w-4" />
       {label}
     </Link>
   );
