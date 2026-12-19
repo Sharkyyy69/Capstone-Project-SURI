@@ -14,6 +14,7 @@ import path from 'path';
 import authRoutes from './routes/auth.routes.js';
 import assessmentRoutes from './routes/assessment.routes.js';
 import feedbackRoutes from './routes/feedback.routes.js';
+import adminRoutes from './routes/admin.routes.js';
 
 const app = express();
 
@@ -24,7 +25,9 @@ app.use(cors({
 app.use(helmet());
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
-app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
+// Resolve uploads relative to the project root so it works no matter which
+// folder the server is started from (repo root or server/).
+app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 
 app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', name: 'SURI API' });
@@ -33,6 +36,7 @@ app.get('/api/health', (_req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/assessments', assessmentRoutes);
 app.use('/api/feedback', feedbackRoutes);
+app.use('/api/admin', adminRoutes);
 
 app.use((err, _req, res, _next) => {
   console.error(err);

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import api from '../lib/api';
 import useAuthStore from '../store/useAuthStore';
 import BackButton from '../components/BackButton';
+import AuthLayout, { Notice, linkButton, primaryButton } from '../components/AuthLayout';
 import FormField, { PasswordToggle } from '../components/FormField';
 import {
   NAME_CHARS_ERROR,
@@ -148,146 +149,91 @@ export default function RegisterPage() {
   const passwordType = showPassword ? 'text' : 'password';
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#edf3ee] px-4 py-10">
-      <div className="w-full max-w-[500px] rounded-[2rem] border border-[#dfe7df] bg-[#f7f9f7] p-7 shadow-[0_15px_45px_rgba(32,61,44,0.08)] sm:p-8 lg:p-10">
-        <div className="mb-4 flex justify-end">
-          <BackButton to="/login" label="Back to login" />
-        </div>
-
-        <div className="mb-8 flex justify-center">
-          <div className="flex items-center gap-3 rounded-[1.25rem] border border-[#cfe1d2] bg-[#f0f5f0] px-4 py-3 shadow-sm">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#2e8b5d] text-xl font-black text-white">
-              <span>🍊</span>
-            </div>
-            <span className="text-3xl font-black tracking-[-0.06em] text-[#1d3f2f]">SURI</span>
-          </div>
-        </div>
-
-        <div className="mb-8 text-center">
-          <h1 className="text-4xl font-black tracking-[-0.05em] text-[#1e2b22]">
-            {stage === 'verification' ? 'Verify your email' : 'Create account'}
-          </h1>
-          <p className="mt-3 text-base text-[#5e6f63]">
-            {stage === 'verification'
-              ? `Enter the 6-digit code sent to ${pendingEmail}.`
-              : 'Join SURI and start checking freshness.'}
-          </p>
-        </div>
-
-        {error && (
-          <div className="mb-5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-            {error}
-          </div>
-        )}
-
-        {info && (
-          <div className="mb-5 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-            {info}
-          </div>
-        )}
-
-        {stage === 'form' ? (
-          <form onSubmit={handleRegister} className="space-y-5" noValidate>
-            <FormField
-              icon="👤"
-              type="text"
-              name="name"
-              value={form.name}
-              onChange={handleChange}
-              onBlur={handleBlur}
-              placeholder="Full name"
-              autoComplete="name"
-              maxLength={NAME_MAX}
-              error={fieldErrors.name}
-            />
-
-            <FormField
-              icon="✉️"
-              type="email"
-              name="email"
-              value={form.email}
-              onChange={handleChange}
-              onBlur={handleBlur}
-              placeholder="Email address"
-              autoComplete="email"
-              error={fieldErrors.email}
-            />
-
-            <FormField
-              icon="🔒"
-              type={passwordType}
-              name="password"
-              value={form.password}
-              onChange={handleChange}
-              onBlur={handleBlur}
-              placeholder="Password"
-              autoComplete="new-password"
-              maxLength={PASSWORD_MAX}
-              error={fieldErrors.password}
-              hint={PASSWORD_HINT}
-              trailing={<PasswordToggle shown={showPassword} onToggle={() => setShowPassword((s) => !s)} />}
-            />
-
-            <FormField
-              icon="🔒"
-              type={passwordType}
-              name="confirmPassword"
-              value={form.confirmPassword}
-              onChange={handleChange}
-              onBlur={handleBlur}
-              placeholder="Confirm password"
-              autoComplete="new-password"
-              maxLength={PASSWORD_MAX}
-              error={fieldErrors.confirmPassword}
-            />
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="mt-2 flex w-full items-center justify-center rounded-2xl bg-[#a4c8a8] px-5 py-4 text-xl font-semibold text-[#152d24] shadow-[0_12px_28px_rgba(116,158,112,0.35)] transition hover:bg-[#8ab491] disabled:cursor-not-allowed disabled:opacity-70"
-            >
-              {loading ? 'Sending code...' : 'Continue'}
-            </button>
-          </form>
-        ) : (
-          <form onSubmit={handleVerify} className="space-y-5">
-            <FormField
-              icon="🔐"
-              type="text"
-              name="verificationCode"
-              inputMode="numeric"
-              value={verificationCode}
-              onChange={(event) => setVerificationCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
-              placeholder="Enter 6-digit code"
-              inputClassName="text-center text-2xl font-bold tracking-[0.5rem]"
-              required
-            />
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="mt-2 flex w-full items-center justify-center rounded-2xl bg-[#a4c8a8] px-5 py-4 text-xl font-semibold text-[#152d24] shadow-[0_12px_28px_rgba(116,158,112,0.35)] transition hover:bg-[#8ab491] disabled:cursor-not-allowed disabled:opacity-70"
-            >
-              {loading ? 'Verifying...' : 'Verify & Create Account'}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleResend}
-              className="w-full text-center text-sm font-medium text-[#2c8f62] transition hover:text-[#206b4d]"
-            >
-              Resend code
-            </button>
-          </form>
-        )}
-
-        <p className="mt-7 text-center text-base text-[#405744]">
-          Already have an account?{' '}
-          <Link to="/login" className="font-bold text-[#2c8f62] transition hover:text-[#206b4d]">
-            Login here
-          </Link>
+    <AuthLayout
+      title={stage === 'verification' ? 'Check your email' : 'Create an account'}
+      subtitle={stage === 'verification' ? `Enter the 6-digit code we sent to ${pendingEmail}.` : 'It takes a minute. You will need access to your email.'}
+      back={<BackButton to="/login" label="Sign in" />}
+      footer={(
+        <p>
+          Already have an account? <Link to="/login" className={linkButton}>Sign in</Link>
         </p>
-      </div>
-    </div>
+      )}
+    >
+      {error && <Notice>{error}</Notice>}
+      {info && <Notice tone="success">{info}</Notice>}
+
+      {stage === 'form' ? (
+        <form onSubmit={handleRegister} className="space-y-4" noValidate>
+          <FormField
+            type="text"
+            name="name"
+            label="Full name"
+            value={form.name}
+            onChange={handleChange}
+            onBlur={handleBlur}
+            autoComplete="name"
+            maxLength={NAME_MAX}
+            error={fieldErrors.name}
+          />
+          <FormField
+            type="email"
+            name="email"
+            label="Email"
+            value={form.email}
+            onChange={handleChange}
+            onBlur={handleBlur}
+            autoComplete="email"
+            error={fieldErrors.email}
+          />
+          <FormField
+            type={passwordType}
+            name="password"
+            label="Password"
+            value={form.password}
+            onChange={handleChange}
+            onBlur={handleBlur}
+            autoComplete="new-password"
+            maxLength={PASSWORD_MAX}
+            error={fieldErrors.password}
+            hint={PASSWORD_HINT}
+            trailing={<PasswordToggle shown={showPassword} onToggle={() => setShowPassword((s) => !s)} />}
+          />
+          <FormField
+            type={passwordType}
+            name="confirmPassword"
+            label="Type the password again"
+            value={form.confirmPassword}
+            onChange={handleChange}
+            onBlur={handleBlur}
+            autoComplete="new-password"
+            maxLength={PASSWORD_MAX}
+            error={fieldErrors.confirmPassword}
+          />
+          <button type="submit" disabled={loading} className={primaryButton}>
+            {loading ? 'Sending code…' : 'Continue'}
+          </button>
+        </form>
+      ) : (
+        <form onSubmit={handleVerify} className="space-y-4">
+          <FormField
+            type="text"
+            name="verificationCode"
+            label="6-digit code"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            value={verificationCode}
+            onChange={(event) => setVerificationCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+            inputClassName="text-center text-2xl font-bold tracking-[0.5em]"
+            required
+          />
+          <button type="submit" disabled={loading} className={primaryButton}>
+            {loading ? 'Checking code…' : 'Create account'}
+          </button>
+          <button type="button" onClick={handleResend} className={`${linkButton} block w-full text-center`}>
+            Send a new code
+          </button>
+        </form>
+      )}
+    </AuthLayout>
   );
 }

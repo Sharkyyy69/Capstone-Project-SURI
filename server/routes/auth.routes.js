@@ -1,4 +1,5 @@
 import express from 'express';
+import { protect } from '../middleware/auth.js';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import nodemailer from 'nodemailer';
@@ -44,7 +45,7 @@ function rejectInvalid(res, checks) {
 
 function createToken(user) {
   return jwt.sign(
-    { id: user.id, email: user.email },
+    { id: user.id, email: user.email, role: user.role },
     process.env.JWT_SECRET || 'development-secret',
     { expiresIn: '7d' },
   );
@@ -70,21 +71,37 @@ function getAuthEmailLayout({ title, intro, detail, code, footer }) {
   return {
     text: plainText,
     html: `
-      <div style="margin: 0; padding: 0; background-color: #edf3ee; font-family: Arial, sans-serif; color: #1f2937;">
-        <div style="max-width: 600px; margin: 32px auto; background: #ffffff; border: 1px solid #dfe7df; border-radius: 18px; overflow: hidden; box-shadow: 0 12px 30px rgba(23, 42, 32, 0.08);">
-          <div style="background: linear-gradient(135deg, #1d8b5f, #2ca76b); padding: 26px 32px; color: #ffffff;">
-            <div style="font-size: 12px; letter-spacing: 2px; text-transform: uppercase; opacity: 0.9;">SURI</div>
-            <h1 style="margin: 12px 0 0; font-size: 30px; line-height: 1.2;">${title}</h1>
-          </div>
-          <div style="padding: 32px;">
-            <p style="margin: 0 0 18px; font-size: 16px; line-height: 1.6; color: #374151;">${intro}</p>
-            <div style="background: #f1f8f3; border: 1px solid #d6e8d9; border-radius: 12px; padding: 20px; text-align: center; margin: 26px 0;">
-              <div style="font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; color: #2d6a4d; font-weight: bold; margin-bottom: 10px;">Your code</div>
-              <div style="font-size: 34px; letter-spacing: 8px; color: #166534; font-weight: bold;">${code}</div>
+      <div style="margin:0;padding:0;background-color:#edf4ee;font-family:'Inter','Segoe UI',Arial,sans-serif;color:#1f2937;">
+        <div style="max-width:580px;margin:40px auto;background:#ffffff;border:1px solid #d4e8d8;border-radius:20px;overflow:hidden;box-shadow:0 8px 32px rgba(30,90,67,0.10);">
+
+          <!-- Header -->
+          <div style="background:#1E5A43;padding:28px 32px 24px;">
+            <div style="display:inline-block;background:rgba(255,255,255,0.15);border-radius:10px;padding:6px 14px;margin-bottom:14px;">
+              <span style="font-size:11px;font-weight:700;letter-spacing:2.5px;text-transform:uppercase;color:#a3d9b8;">SURI</span>
             </div>
-            <p style="margin: 0 0 12px; font-size: 15px; line-height: 1.7; color: #4b5563;">${detail}</p>
-            <p style="margin: 0; font-size: 14px; line-height: 1.7; color: #6b7280;">${footer}</p>
+            <h1 style="margin:0;font-size:26px;font-weight:800;color:#ffffff;line-height:1.2;">${title}</h1>
           </div>
+
+          <!-- Body -->
+          <div style="padding:32px;">
+            <p style="margin:0 0 24px;font-size:15px;line-height:1.7;color:#374151;">${intro}</p>
+
+            <!-- Code box -->
+            <div style="background:#f0f9f4;border:2px solid #1E5A43;border-radius:14px;padding:28px 24px;text-align:center;margin:0 0 24px;">
+              <div style="font-size:11px;font-weight:700;letter-spacing:2.5px;text-transform:uppercase;color:#1E5A43;margin-bottom:12px;">Your verification code</div>
+              <div style="font-size:40px;font-weight:800;letter-spacing:12px;color:#1E5A43;font-family:'Courier New',monospace;">${code}</div>
+              <div style="margin-top:12px;font-size:12px;color:#6b7280;">Valid for 10 minutes</div>
+            </div>
+
+            <p style="margin:0 0 12px;font-size:14px;line-height:1.7;color:#4b5563;">${detail}</p>
+            <p style="margin:0;font-size:13px;line-height:1.6;color:#9ca3af;">${footer}</p>
+          </div>
+
+          <!-- Footer bar -->
+          <div style="background:#f0f9f4;border-top:1px solid #d4e8d8;padding:16px 32px;text-align:center;">
+            <span style="font-size:12px;color:#6b7280;">© ${new Date().getFullYear()} SURI · AI Freshness Assessment</span>
+          </div>
+
         </div>
       </div>
     `,
@@ -221,7 +238,7 @@ router.post('/verify-registration', async (req, res) => {
 
     return res.status(201).json({
       token,
-      user: { id: user.id, name: user.name, email: user.email },
+      user: { id: user.id, name: user.name, email: user.email, role: user.role },
     });
   } catch (err) {
     console.error('Verify registration error:', err);
@@ -374,12 +391,22 @@ router.post('/verify-login', async (req, res) => {
 
     return res.json({
       token,
-      user: { id: user.id, name: user.name, email: user.email },
+      user: { id: user.id, name: user.name, email: user.email, role: user.role },
     });
   } catch (err) {
     console.error('Verify login error:', err);
     return res.status(500).json({ message: 'Unable to verify login. Please try again.' });
   }
+});
+
+// Current account, so the app can pick up a role change without a new sign-in.
+router.get('/me', protect, async (req, res) => {
+  const user = await prisma.user.findUnique({
+    where: { id: req.user.id },
+    select: { id: true, name: true, email: true, role: true },
+  });
+  if (!user) return res.status(404).json({ message: 'Account not found.' });
+  return res.json({ user });
 });
 
 export default router;

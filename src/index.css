@@ -2,12 +2,42 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ── Market-tag palette (RGB channels, used by tailwind.config.js) ───── */
 :root {
-  color: #0f172a;
-  background: #f8fafc;
-  font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
-  font-feature-settings: 'cv11', 'ss01';
-  font-variation-settings: 'opsz' 32;
+  --mist: 238 241 236;       /* page background */
+  --paper: 255 255 255;      /* surfaces */
+  --ink: 23 33 28;           /* text */
+  --muted: 74 90 80;         /* secondary text */
+  --line: 203 211 204;       /* borders */
+  --leaf: 30 90 67;          /* brand, fresh */
+  --leaf-soft: 220 232 225;
+  --mango: 244 180 0;        /* main action */
+  --mango-ink: 23 33 28;     /* text on mango */
+  --caution: 138 90 0;       /* less fresh / overripe */
+  --caution-soft: 251 239 208;
+  --plum: 122 46 90;         /* spoiled */
+  --plum-soft: 241 227 235;
+}
+
+html.dark {
+  --mist: 18 25 21;
+  --paper: 27 36 31;
+  --ink: 232 238 233;
+  --muted: 163 177 168;
+  --line: 47 59 52;
+  --leaf: 111 191 152;
+  --leaf-soft: 31 58 46;
+  --caution: 240 190 90;
+  --caution-soft: 58 45 18;
+  --plum: 217 138 184;
+  --plum-soft: 58 34 49;
+}
+
+:root {
+  color: rgb(var(--ink));
+  background: rgb(var(--mist));
+  font-family: 'Atkinson Hyperlegible Next', 'Atkinson Hyperlegible', ui-sans-serif, system-ui, sans-serif;
+  font-size: 17px;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   line-height: 1.5;
@@ -69,8 +99,8 @@ html.dark {
 }
 
 .dark body {
-  background: #0f172a;
-  color: #e2e8f0;
+  background: rgb(var(--mist));
+  color: rgb(var(--ink));
 }
 
 .dark .card {
@@ -81,7 +111,7 @@ html.dark {
   @apply border-slate-600 bg-slate-700 text-slate-200 hover:bg-slate-600;
 }
 
-/* Page backgrounds */
+/* Page backgrounds — covers all dashboard shell backgrounds */
 .dark .min-h-screen {
   background-color: #0f172a;
 }
@@ -112,24 +142,42 @@ html.dark {
 .dark .border-slate-200 { border-color: #334155; }
 .dark .border-slate-300 { border-color: #475569; }
 
-/* ── Color Blind Mode (Deuteranopia-safe) ────────────────────────────────── */
+/* Dashboard-specific dark backgrounds */
+.dark .bg-\[\#f4f7f4\]  { background-color: #0f172a; }
+.dark .bg-\[\#edf4ee\]  { background-color: #0f172a; }
+.dark .bg-\[\#f5f7f5\]  { background-color: #1e293b; }
 
-/*
-  Applies a CSS filter that shifts the hue to simulate deuteranopia-safe
-  rendering. The hue-rotate + saturate combination remaps red/green to
-  blue/yellow, which are distinguishable by people with red-green colour
-  blindness.
-*/
-html.color-blind {
-  filter: hue-rotate(90deg) saturate(0.6);
+/* ── Larger text (Profile setting) ───────────────────────────────── */
+/* Tailwind sizes are in rem, so raising the root size scales the whole UI. */
+html.text-large {
+  font-size: 20px;
 }
 
-/*
-  Override the result badge colours with high-contrast, blue/yellow/purple
-  safe palette so Fresh / Spoiled / Overripe are clearly distinguishable
-  without relying on red vs green.
-*/
-html.color-blind .cb-fresh        { background-color: #0077bb !important; color: #fff !important; border-color: #005f99 !important; }
-html.color-blind .cb-overripe     { background-color: #ee7733 !important; color: #fff !important; border-color: #cc5500 !important; }
-html.color-blind .cb-spoiled      { background-color: #aa3377 !important; color: #fff !important; border-color: #882255 !important; }
-html.color-blind .cb-questionable { background-color: #ccbb44 !important; color: #000 !important; border-color: #aa9900 !important; }
+/* ── Dashboard layout helpers ────────────────────────────────────── */
+
+/* Safe-area bottom padding for notched devices */
+@supports (padding-bottom: env(safe-area-inset-bottom)) {
+  .dashboard-nav-safe {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+/* Smooth scroll for hash navigation */
+html {
+  scroll-behavior: smooth;
+}
+
+/* Prevent content from hiding behind fixed bottom nav */
+.dashboard-content-pad {
+  padding-bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* Visible keyboard focus everywhere */
+:focus-visible {
+  outline: 3px solid rgb(var(--mango));
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}

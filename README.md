@@ -1,4 +1,4 @@
-# SURI — AI-Assisted Freshness Assessment for Fruits and Meat
+# SURI | AI-Assisted Freshness Assessment for Fruits and Meat
 
 SURI is an AI-assisted web application that helps consumers assess the visible freshness of fruits and meat before purchase. It uses image-based analysis to classify products, estimate remaining freshness, and provide handling recommendations.
 
@@ -44,33 +44,31 @@ Open `.env` and set at minimum:
 - `SMTP_USER` / `SMTP_PASS` — your Gmail address and App Password
 - Leave `AI_IMAGE_API_URL` blank to use mock assessment results
 
-### 3. Terminal 1 — Client
+### 3. Install and run
 
 From the **project root**:
 
 ```bash
-npm install
-npm run dev
+npm install          # also runs "prisma generate" automatically (postinstall)
+npm run dev:all      # starts the API and the frontend together
 ```
 
-Frontend runs at → **http://localhost:5173**
+- Frontend → **http://localhost:5173**
+- API → **http://localhost:5000** (health check: `http://localhost:5000/api/health`)
 
-### 4. Terminal 2 — Server
-
-From the **`server/` folder**:
+The SQLite database (`prisma/dev.db`) is **not committed** — create yours from
+the migrations:
 
 ```bash
-cd server
-npx prisma generate --schema ../prisma/schema.prisma
-npm run dev
+npm run prisma:deploy   # applies prisma/migrations to prisma/dev.db
 ```
 
-API runs at → **http://localhost:5000**
+### 4. Run on another device / over the network
 
-> **First time only:** if the database doesn't exist yet, run the migration before starting:
-> ```bash
-> npx prisma migrate deploy --schema ../prisma/schema.prisma
-> ```
+Both Vite (`dev` and `preview`) and the dev server bind to `0.0.0.0`, so other
+devices on the same network can open the app at `http://<your-ip>:5173`
+(find your IP with `ipconfig`). The frontend calls `/api` through Vite's proxy,
+so the API must be running on the machine that serves the frontend.
 
 ---
 

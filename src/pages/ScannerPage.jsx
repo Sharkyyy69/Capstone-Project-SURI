@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import BackButton from '../components/BackButton';
+import AppShell from '../components/AppShell';
 import ConfidenceScore from '../components/ConfidenceScore';
 import FeedbackForm from '../components/FeedbackForm';
 import FreshnessEstimate from '../components/FreshnessEstimate';
@@ -124,14 +124,13 @@ export default function ScannerPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-100 px-4 py-8 sm:px-6 sm:py-10">
-      <div className="mx-auto max-w-6xl">
-        <header className="mb-8 flex items-start justify-between gap-4">
+    <AppShell>
+      <div className="px-2 py-4 md:px-4">
+        <header className="mb-4 flex items-start justify-between gap-4">
           <div>
             <p className="text-sm uppercase tracking-[0.2em] text-emerald-600">SURI Scan</p>
-            <h1 className="mt-2 text-3xl font-bold text-slate-900">Scan meat or fruit</h1>
+            <h1 className="mt-1 text-2xl font-bold text-slate-900">Scan meat or fruit</h1>
           </div>
-          <BackButton />
         </header>
 
         <div className="grid gap-6 lg:grid-cols-[1.45fr_0.75fr]">
@@ -204,7 +203,7 @@ export default function ScannerPage() {
           <aside className="space-y-6">
             <div className="card">
               <h2 className="text-lg font-semibold text-slate-900">Scan details</h2>
-              <div className="mt-5 space-y-4">
+              <div className="mt-4 space-y-3">
                 <label className="block text-sm font-medium text-slate-700">
                   Product type
                   <select value={productType} onChange={handleTypeChange} disabled={analysisState === 'analyzing'} className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-slate-900 outline-none focus:border-emerald-500">
@@ -231,7 +230,7 @@ export default function ScannerPage() {
               </div>
 
               {reportCreated ? (
-                <div className="mt-5 space-y-4">
+                <div className="mt-4 space-y-3">
                   {analysisState === 'analyzing' ? (
                     <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
                       <p className="text-xs font-semibold uppercase tracking-wider text-amber-700">Analysis status</p>
@@ -279,11 +278,11 @@ export default function ScannerPage() {
         </div>
 
         {assessment && analysisState === 'complete' && (
-          <div className="mt-6">
+          <div className="mt-4">
             <FreshnessTips result={assessment.result} productType={assessment.productType} itemName={assessment.itemName} />
           </div>
         )}
       </div>
-    </div>
+    </AppShell>
   );
 }
