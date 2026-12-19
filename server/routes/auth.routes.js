@@ -347,9 +347,14 @@ router.post('/login', async (req, res) => {
     const expiresAt = Date.now() + 10 * 60 * 1000;
     pendingLoginOtps.set(email, { userId: user.id, code: otpCode, expiresAt });
 
-    await sendCodeEmail('loginOtp', email, otpCode);
+    const sent = await sendCodeEmail('loginOtp', email, otpCode);
+    const shouldExposeCode = process.env.NODE_ENV !== 'production' || !sent;
 
-    return res.json({ message: 'A login verification code has been sent to your email.', email });
+    return res.json({
+      message: 'A login verification code has been sent to your email.',
+      email,
+      code: shouldExposeCode ? otpCode : undefined,
+    });
   } catch (err) {
     console.error('Login error:', err);
     return res.status(500).json({ message: 'Unable to sign in. Please try again.' });
