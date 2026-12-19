@@ -32,7 +32,9 @@ async function withServer(run) {
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
-    return { status: response.status, body: await response.json() };
+    const contentType = response.headers.get('content-type') || '';
+    const bodyText = await response.text();
+    return { status: response.status, body: contentType.includes('application/json') ? JSON.parse(bodyText) : bodyText };
   };
   try {
     await run(request);
@@ -43,19 +45,23 @@ async function withServer(run) {
   }
 }
 
-async function createUser({ email, password, role }) {
+async function createUser({ email, password, role, name = 'Audit Test' }) {
   return prisma.user.create({
-    data: { name: 'Audit Test', email, password: await bcrypt.hash(password, 10), role },
-    select: { id: true, email: true },
+    data: { name, email, password: await bcrypt.hash(password, 10), role },
+    select: { id: true, name: true, email: true },
   });
 }
 
-test('audit logs record the account, action and timestamp for admin activity', async () => {
+test('audit logs record account, action and timestamp for admin activity', async () => {
   const admin = await createUser({ email: `audit.admin.${Date.now()}@example.com`, password: 'Password123!', role: 'admin' });
-  const victim = await createUser({ email: `audit.victim.${Date.now()}@example.com`, password: 'Password123!', role: 'user' });
+  const target = await createUser({ email: `audit.target.${Date.now()}@example.com`, password: 'Password123!', role: 'user' });
 
   try {
     await withServer(async (request) => {
+      // A wrong password is recorded as a failed sign-in attempt.
+      const badLogin = await request('POST', '/api/auth/login', { body: { email: admin.email, password: 'WrongPass999' } });
+      assert.equal(badLogin.status, 401);
+
       const login = await request('POST', '/api/auth/login', { body: { email: admin.email, password: 'Password123!' } });
       assert.equal(login.status, 200, JSON.stringify(login.body));
 
@@ -63,23 +69,62 @@ test('audit logs record the account, action and timestamp for admin activity', a
       assert.equal(verify.status, 200, JSON.stringify(verify.body));
       const token = verify.body.token;
 
-      const promote = await request('PATCH', `/api/admin/users/${victim.id}/role`, { token, body: { role: 'admin' } });
+      const promote = await request('PATCH', `/api/admin/users/${target.id}/role`, { token, body: { role: 'admin' } });
       assert.equal(promote.status, 200, JSON.stringify(promote.body));
+
+      const logout = await request('POST', '/api/auth/logout', { token });
+      assert.equal(logout.status, 200, JSON.stringify(logout.body));
 
       const logs = await request('GET', '/api/admin/audit-logs', { token });
       assert.equal(logs.status, 200, JSON.stringify(logs.body));
       const items = logs.body.items;
+      assert.ok(items.length >= 4, 'Expected sign-in, failed sign-in, role change and logout entries');
 
-      const signIn = items.find((e) => e.action === 'admin.login' && e.actorEmail === admin.email);
-      assert.ok(signIn, 'Expected an admin.login audit entry');
-      assert.ok(signIn.createdAt, 'Expected the admin.login entry to carry a timestamp');
+      const entries = items.filter((e) => e.userName.includes(admin.email));
+      const failed = entries.find((e) => e.status === 'Failed' && e.description.includes('incorrect password'));
+      assert.ok(failed, 'Expected a Failed entry for the wrong-password attempt');
+      assert.match(failed.logCode, /^LOG-\d{4}$/, 'Expected a sequential log code');
+      assert.equal(failed.userRole, 'Administrator');
+      assert.ok(failed.createdAt);
 
-      const roleChange = items.find((e) => e.action === 'role.change' && e.actorEmail === admin.email && e.target.includes(victim.email));
-      assert.ok(roleChange, 'Expected a role.change audit entry naming the affected account');
-      assert.ok(roleChange.createdAt, 'Expected the role.change entry to carry a timestamp');
+      const signedIn = entries.find((e) => e.description.includes('Signed in to the admin area'));
+      assert.ok(signedIn, 'Expected an entry for the admin sign-in');
+      assert.equal(signedIn.status, 'Success');
+
+      const roleChange = items.find((e) => e.activityType === 'User Management' && e.description.includes(target.email));
+      assert.ok(roleChange, 'Expected a User Management entry naming the affected account');
+      assert.equal(roleChange.status, 'Success');
+
+      const signedOut = entries.find((e) => e.description.includes('Signed out'));
+      assert.ok(signedOut, 'Expected a logout entry');
+
+      // Filters narrow the listing to the requested activity type.
+      const filtered = await request('GET', '/api/admin/audit-logs?type=Authentication&status=Failed', { token });
+      assert.equal(filtered.status, 200);
+      assert.ok(filtered.body.items.length >= 1);
+      filtered.body.items.forEach((e) => {
+        assert.equal(e.activityType, 'Authentication');
+        assert.equal(e.status, 'Failed');
+      });
+
+      // Detail returns one full entry.
+      const detail = await request('GET', `/api/admin/audit-logs/${roleChange.id}`, { token });
+      assert.equal(detail.status, 200);
+      assert.equal(detail.body.log.id, roleChange.id);
+      assert.equal(detail.body.log.logCode, roleChange.logCode);
+
+      // Export returns CSV with the documented columns and the new entries.
+      const csv = await request('GET', '/api/admin/audit-logs/export', { token });
+      assert.equal(csv.status, 200);
+      assert.ok(csv.body.includes('"Log ID","User ID","User Name","User Role","Activity Type","Description","Status","Timestamp"'));
+      assert.ok(csv.body.includes(roleChange.logCode));
+
+      // Ordinary requests without an admin token cannot read the logs.
+      const denied = await request('GET', '/api/admin/audit-logs');
+      assert.ok([401, 403].includes(denied.status));
     });
   } finally {
-    await prisma.user.deleteMany({ where: { id: { in: [admin.id, victim.id] } } });
-    await prisma.auditLog.deleteMany({ where: { actorId: admin.id } });
+    await prisma.user.deleteMany({ where: { id: { in: [admin.id, target.id] } } });
+    await prisma.auditLog.deleteMany({ where: { OR: [{ userId: admin.id }, { userName: { contains: admin.email } }] } });
   }
 });

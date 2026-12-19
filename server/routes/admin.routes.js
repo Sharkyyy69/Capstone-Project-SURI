@@ -1,7 +1,7 @@
 import express from 'express';
 import prisma from '../config/prisma.js';
 import { protect, requireAdmin } from '../middleware/auth.js';
-import { recordAudit } from '../lib/audit.js';
+import { ACTIVITY_TYPES, auditFromUser, roleLabel } from '../lib/audit.js';
 
 const router = express.Router();
 
@@ -121,14 +121,100 @@ router.get('/users', wrap(async (_req, res) => {
   });
 }));
 
-// GET /api/admin/audit-logs  — who did what in the admin area, and when
-router.get('/audit-logs', wrap(async (_req, res) => {
-  const items = await prisma.auditLog.findMany({
-    orderBy: { createdAt: 'desc' },
-    take: 200,
-    select: { id: true, actorEmail: true, action: true, target: true, createdAt: true },
+// Shared filter for the audit listing and its CSV export, so both return the
+// same set of entries for the same query.
+function auditWhere(query) {
+  const q = String(query.q || '').trim();
+  const type = String(query.type || '').trim();
+  const status = String(query.status || '').trim();
+  const from = String(query.from || '').trim();
+  const to = String(query.to || '').trim();
+
+  return {
+    ...(type ? { activityType: type } : {}),
+    ...(status ? { status } : {}),
+    ...(from || to ? {
+      createdAt: {
+        ...(from ? { gte: new Date(`${from}T00:00:00.000Z`) } : {}),
+        ...(to ? { lte: new Date(`${to}T23:59:59.999Z`) } : {}),
+      },
+    } : {}),
+    ...(q ? {
+      OR: [
+        { userName: { contains: q } },
+        { userId: { contains: q } },
+        { logCode: { contains: q } },
+        { description: { contains: q } },
+      ],
+    } : {}),
+  };
+}
+
+// GET /api/admin/audit-logs?q=&type=&status=&from=&to=&page=
+// Newest first, searchable and filterable by user, activity type, date and status.
+router.get('/audit-logs', wrap(async (req, res) => {
+  const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+  const where = auditWhere(req.query);
+
+  const [total, items] = await Promise.all([
+    prisma.auditLog.count({ where }),
+    prisma.auditLog.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      skip: (page - 1) * PAGE_SIZE,
+      take: PAGE_SIZE,
+      select: {
+        id: true, logCode: true, userId: true, userName: true, userRole: true,
+        activityType: true, description: true, status: true, createdAt: true,
+      },
+    }),
+  ]);
+
+  return res.json({
+    items,
+    total,
+    page,
+    pageSize: PAGE_SIZE,
+    activityTypes: ACTIVITY_TYPES,
   });
-  return res.json({ items });
+}));
+
+// GET /api/admin/audit-logs/export?q=&type=&status=&from=&to=  — CSV for reporting
+router.get('/audit-logs/export', wrap(async (req, res) => {
+  const where = auditWhere(req.query);
+  const items = await prisma.auditLog.findMany({
+    where,
+    orderBy: { createdAt: 'desc' },
+    take: 5000,
+    select: {
+      logCode: true, userId: true, userName: true, userRole: true,
+      activityType: true, description: true, status: true, createdAt: true,
+    },
+  });
+
+  const escape = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+  const header = ['Log ID', 'User ID', 'User Name', 'User Role', 'Activity Type', 'Description', 'Status', 'Timestamp'];
+  const rows = items.map((e) => [
+    e.logCode, e.userId, e.userName, e.userRole, e.activityType, e.description, e.status, e.createdAt.toISOString(),
+  ]);
+  const csv = [header, ...rows].map((row) => row.map(escape).join(',')).join('\r\n');
+
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="audit-logs-${new Date().toISOString().slice(0, 10)}.csv"`);
+  return res.send(csv);
+}));
+
+// GET /api/admin/audit-logs/:id  — one entry in full
+router.get('/audit-logs/:id', wrap(async (req, res) => {
+  const log = await prisma.auditLog.findUnique({
+    where: { id: req.params.id },
+    select: {
+      id: true, logCode: true, userId: true, userName: true, userRole: true,
+      activityType: true, description: true, status: true, createdAt: true,
+    },
+  });
+  if (!log) return res.status(404).json({ message: 'Audit entry not found.' });
+  return res.json({ log });
 }));
 
 // PATCH /api/admin/users/:id/role  { role: 'user' | 'admin' }
@@ -150,12 +236,15 @@ router.patch('/users/:id/role', wrap(async (req, res) => {
     select: { id: true, name: true, email: true, role: true },
   });
 
-  await recordAudit({
-    actorId: req.user.id,
-    actorEmail: req.user.email,
-    action: 'role.change',
-    target: `${user.email} is now ${role === 'admin' ? 'an admin' : 'a regular user'}`,
+  const actor = await prisma.user.findUnique({
+    where: { id: req.user.id },
+    select: { id: true, name: true, email: true, role: true },
   });
+  await auditFromUser(
+    actor,
+    'User Management',
+    `Changed role of ${user.name} (${user.email}) to ${roleLabel(role)}`,
+  );
 
   return res.json({ user });
 }));

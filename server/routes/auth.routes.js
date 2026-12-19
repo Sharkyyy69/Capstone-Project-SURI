@@ -4,7 +4,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import nodemailer from 'nodemailer';
 import prisma from '../config/prisma.js';
-import { recordAudit } from '../lib/audit.js';
+import { auditFromUser, recordAudit, roleLabel } from '../lib/audit.js';
 import {
   collectErrors,
   normalizeEmail,
@@ -237,6 +237,8 @@ router.post('/verify-registration', async (req, res) => {
     pendingRegistrations.delete(email);
     const token = createToken(user);
 
+    await auditFromUser(user, 'User Management', `Account created for ${user.email}`);
+
     return res.status(201).json({
       token,
       user: { id: user.id, name: user.name, email: user.email, role: user.role },
@@ -316,6 +318,8 @@ router.post('/reset-password', async (req, res) => {
 
   pendingPasswordResets.delete(email);
 
+  await auditFromUser(user, 'Authentication', 'Password changed using a reset code');
+
   return res.status(200).json({
     message: 'Your password has been updated successfully.',
   });
@@ -334,11 +338,27 @@ router.post('/login', async (req, res) => {
     const user = await prisma.user.findUnique({ where: { email } });
 
     if (!user) {
+      await recordAudit({
+        userId: 'unknown',
+        userName: `Unknown account (${email})`,
+        userRole: roleLabel(),
+        activityType: 'Authentication',
+        description: 'Failed sign-in attempt: unknown email address',
+        status: 'Failed',
+      });
       const message = 'No account was found with that email address.';
       return res.status(401).json({ message, errors: { email: message } });
     }
 
     if (!(await bcrypt.compare(password, user.password))) {
+      await recordAudit({
+        userId: user.id,
+        userName: `${user.name} (${user.email})`,
+        userRole: roleLabel(user.role),
+        activityType: 'Authentication',
+        description: 'Failed sign-in attempt: incorrect password',
+        status: 'Failed',
+      });
       const message = 'Incorrect password. Please try again.';
       return res.status(401).json({ message, errors: { password: message } });
     }
@@ -379,10 +399,26 @@ router.post('/verify-login', async (req, res) => {
 
     if (Date.now() > pending.expiresAt) {
       pendingLoginOtps.delete(email);
+      await recordAudit({
+        userId: 'unknown',
+        userName: email,
+        userRole: roleLabel(),
+        activityType: 'Authentication',
+        description: 'Failed sign-in attempt: verification code expired',
+        status: 'Failed',
+      });
       return res.status(400).json({ message: 'The login code has expired. Please sign in again.' });
     }
 
     if (pending.code !== code) {
+      await recordAudit({
+        userId: 'unknown',
+        userName: email,
+        userRole: roleLabel(),
+        activityType: 'Authentication',
+        description: 'Failed sign-in attempt: invalid verification code',
+        status: 'Failed',
+      });
       return res.status(400).json({ message: 'The login code is invalid.' });
     }
 
@@ -395,14 +431,11 @@ router.post('/verify-login', async (req, res) => {
     pendingLoginOtps.delete(email);
     const token = createToken(user);
 
-    if (user.role === 'admin') {
-      await recordAudit({
-        actorId: user.id,
-        actorEmail: user.email,
-        action: 'admin.login',
-        target: 'Signed in to the admin area',
-      });
-    }
+    await auditFromUser(
+      user,
+      'Authentication',
+      user.role === 'admin' ? 'Signed in to the admin area' : 'Signed in',
+    );
 
     return res.json({
       token,
@@ -412,6 +445,19 @@ router.post('/verify-login', async (req, res) => {
     console.error('Verify login error:', err);
     return res.status(500).json({ message: 'Unable to verify login. Please try again.' });
   }
+});
+
+// Signs the account out on the server side too, so the audit trail keeps a
+// logout entry. The client clears its stored session regardless of outcome.
+router.post('/logout', protect, async (req, res) => {
+  const user = await prisma.user.findUnique({
+    where: { id: req.user.id },
+    select: { id: true, name: true, email: true, role: true },
+  });
+  if (user) {
+    await auditFromUser(user, 'Authentication', 'Signed out');
+  }
+  return res.json({ message: 'Signed out.' });
 });
 
 // Current account, so the app can pick up a role change without a new sign-in.

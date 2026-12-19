@@ -1,5 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { Icon } from '@iconify/react';
+import api from '../lib/api';
 import useAuthStore from '../store/useAuthStore';
 import useThemeStore from '../store/useThemeStore';
 
@@ -54,6 +55,8 @@ export default function AppShell({ children, activeTab, onLogout }) {
   const handleLogout =
     onLogout ??
     (() => {
+      // Record the logout on the server side; the session clears either way.
+      api.post('/auth/logout').catch(() => {});
       clearAuth();
       navigate('/login', { replace: true });
     });

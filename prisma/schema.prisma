@@ -45,12 +45,17 @@ model Feedback {
 }
 
 model AuditLog {
-  id         String   @id @default(cuid())
-  actorId    String
-  actorEmail String
-  action     String
-  target     String?
-  createdAt  DateTime @default(now())
+  id           String   @id @default(cuid())
+  logCode      String   @unique
+  userId       String
+  userName     String
+  userRole     String
+  activityType String
+  description  String
+  status       String   @default("Success")
+  createdAt    DateTime @default(now())
 
   @@index([createdAt])
+  @@index([activityType])
+  @@index([userName])
 }
