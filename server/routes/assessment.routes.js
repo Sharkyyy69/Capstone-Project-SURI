@@ -183,11 +183,47 @@ function prunePending() {
 const CATEGORIES = ['fruit', 'meat'];
 const RETAKE_MESSAGE = 'SURI could not recognise a supported product in this photo. Retake it with the whole fruit or meat cut in clear, even light.';
 
-// Reads the AI provider's answer. Accepts a few common field names so the
-// provider can be swapped without touching this route.
+// Reads the AI provider's answer, grounded in the real Roboflow Workflow
+// response shape captured from a live smoke test:
+//   { "outputs": [{ "freshness": "Fresh", "food_type": "apple", "output_image": {...} }] }
 function readIdentification(payload) {
+  // ── Roboflow Workflow response (primary format) ───────────────────
+  const outputs = payload?.outputs;
+  if (Array.isArray(outputs) && outputs[0]) {
+    const out = outputs[0];
+    const freshness = out.freshness ?? out.Freshness;
+    if (freshness) {
+      // food_type is returned by the workflow (e.g. "apple", "mango", "beef")
+      const product = findProduct(out.food_type ?? out.foodType ?? out.product ?? out.class_name);
+      const imageScore = imageScoreFrom({ score: out.score ?? out.confidence ?? null });
+      return {
+        roboflow: true,
+        label: String(freshness).trim(),
+        product: product || null,
+        imageScore: imageScore || 70, // sensible default if not provided
+      };
+    }
+  }
+
+  // ── Flat array response (some workflow versions) ──────────────────
+  if (Array.isArray(payload) && payload[0]) {
+    const out = payload[0];
+    const freshness = out.freshness ?? out.Freshness ?? out.label ?? out.result;
+    if (freshness) {
+      const product = findProduct(out.food_type ?? out.product ?? out.class_name);
+      return {
+        roboflow: true,
+        label: String(freshness).trim(),
+        product: product || null,
+        imageScore: imageScoreFrom({ score: out.score ?? out.confidence ?? null }) || 70,
+      };
+    }
+  }
+
+  // ── Generic / custom AI response (fallback) ───────────────────────
   const raw = payload?.assessment || payload?.result || payload;
   if (!raw) return null;
+
   const product = findProduct(raw.product ?? raw.itemName ?? raw.item ?? raw.class_name ?? raw.identifiedProduct);
   const label = raw.label ?? raw.classification ?? raw.freshness ?? raw.status;
   const probabilities = raw.probabilities ?? raw.freshness_probabilities ?? null;
@@ -204,6 +240,51 @@ async function identifyWithAi(filePath, category) {
   if (!endpoint || !token) return null;
 
   const imageBuffer = await fs.promises.readFile(filePath);
+
+  // ── Roboflow Serverless Workflow API ─────────────────────────────
+  // Workflow endpoint expects JSON: { inputs: { image: { type: "base64", value: "..." } } }
+  // Authorization via Bearer token header.
+  if (endpoint.includes('roboflow.com')) {
+    const base64Image = imageBuffer.toString('base64');
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 45000);
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          inputs: {
+            image: { type: 'base64', value: base64Image },
+          },
+        }),
+        signal: controller.signal,
+      });
+      if (!response.ok) {
+        const text = await response.text();
+        throw new Error(`Roboflow returned ${response.status}: ${text.slice(0, 200)}`);
+      }
+      const json = await response.json();
+      console.log('Roboflow raw response:', JSON.stringify(json).slice(0, 300));
+      const identification = readIdentification(json);
+      if (!identification || identification.rejected) return identification;
+
+      if (identification.roboflow) {
+        const products = Object.values(SUPPORTED_PRODUCTS).filter((p) => !category || p.type === category);
+        const product = products[0] || SUPPORTED_PRODUCTS.apple;
+        const imageScore = imageScoreFrom({ probabilities: identification.probabilities });
+        return { product, imageRank: rankOfLabel(identification.label), imageScore };
+      }
+      return identification;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  // ── Generic multipart API (custom or other providers) ────────────
   const form = new FormData();
   form.append('image', new Blob([imageBuffer]), path.basename(filePath));
   if (category) form.append('category', category);
