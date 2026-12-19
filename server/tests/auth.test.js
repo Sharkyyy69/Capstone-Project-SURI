@@ -3,7 +3,16 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import bcrypt from 'bcryptjs';
 
-process.env.DATABASE_URL = 'file:./prisma/dev.db';
+import fs from 'node:fs';
+import path from 'node:path';
+import { after } from 'node:test';
+
+// Run against a scratch copy of the dev database so real data stays untouched.
+const scratchDb = path.resolve('prisma/auth-test.db');
+fs.copyFileSync(path.resolve('prisma/dev.db'), scratchDb);
+after(() => { try { fs.rmSync(scratchDb); } catch { /* already gone */ } });
+
+process.env.DATABASE_URL = 'file:./auth-test.db';
 process.env.JWT_SECRET = 'test-secret';
 // Never send real emails from tests (dotenv won't override values already set).
 process.env.SMTP_USER = '';
@@ -143,6 +152,10 @@ test('forgot-password and reset-password flow updates the user password', async 
 
     const login = await post('/login', { email, password: newPassword });
     assert.equal(login.status, 200, JSON.stringify(login.body));
-    assert.equal(login.body.user.email, email);
+    assert.ok(login.body.code, 'Expected a login code when email delivery is unavailable');
+    const verifyLogin = await post('/verify-login', { email, code: login.body.code });
+    assert.equal(verifyLogin.status, 200, JSON.stringify(verifyLogin.body));
+    assert.ok(verifyLogin.body.token, 'Expected a token after verifying the login code');
+    assert.equal(verifyLogin.body.user.email, email);
   });
 });

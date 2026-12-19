@@ -11,6 +11,7 @@ import AdminOverview from './pages/admin/AdminOverview';
 import AdminChecks from './pages/admin/AdminChecks';
 import AdminFeedback from './pages/admin/AdminFeedback';
 import AdminUsers from './pages/admin/AdminUsers';
+import AdminAudit from './pages/admin/AdminAudit';
 import useAuthStore from './store/useAuthStore';
 import api from './lib/api';
 import { homePathFor } from './lib/roles';
@@ -81,6 +82,7 @@ function App() {
         <Route path="/admin/checks" element={<AdminChecks />} />
         <Route path="/admin/feedback" element={<AdminFeedback />} />
         <Route path="/admin/users" element={<AdminUsers />} />
+        <Route path="/admin/audit" element={<AdminAudit />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

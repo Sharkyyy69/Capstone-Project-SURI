@@ -10,6 +10,7 @@ const NAV = [
   { to: '/admin/checks', icon: 'lucide:list-checks', label: 'Checks' },
   { to: '/admin/feedback', icon: 'lucide:message-square-warning', label: 'Feedback' },
   { to: '/admin/users', icon: 'lucide:users', label: 'Users' },
+  { to: '/admin/audit', icon: 'lucide:scroll-text', label: 'Audit log' },
 ];
 
 function navClass({ isActive }) {

@@ -1,6 +1,7 @@
 import express from 'express';
 import prisma from '../config/prisma.js';
 import { protect, requireAdmin } from '../middleware/auth.js';
+import { recordAudit } from '../lib/audit.js';
 
 const router = express.Router();
 
@@ -120,6 +121,16 @@ router.get('/users', wrap(async (_req, res) => {
   });
 }));
 
+// GET /api/admin/audit-logs  — who did what in the admin area, and when
+router.get('/audit-logs', wrap(async (_req, res) => {
+  const items = await prisma.auditLog.findMany({
+    orderBy: { createdAt: 'desc' },
+    take: 200,
+    select: { id: true, actorEmail: true, action: true, target: true, createdAt: true },
+  });
+  return res.json({ items });
+}));
+
 // PATCH /api/admin/users/:id/role  { role: 'user' | 'admin' }
 router.patch('/users/:id/role', wrap(async (req, res) => {
   const role = req.body?.role;
@@ -138,6 +149,14 @@ router.patch('/users/:id/role', wrap(async (req, res) => {
     data: { role },
     select: { id: true, name: true, email: true, role: true },
   });
+
+  await recordAudit({
+    actorId: req.user.id,
+    actorEmail: req.user.email,
+    action: 'role.change',
+    target: `${user.email} is now ${role === 'admin' ? 'an admin' : 'a regular user'}`,
+  });
+
   return res.json({ user });
 }));
 

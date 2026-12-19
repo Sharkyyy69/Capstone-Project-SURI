@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import nodemailer from 'nodemailer';
 import prisma from '../config/prisma.js';
+import { recordAudit } from '../lib/audit.js';
 import {
   collectErrors,
   normalizeEmail,
@@ -393,6 +394,15 @@ router.post('/verify-login', async (req, res) => {
 
     pendingLoginOtps.delete(email);
     const token = createToken(user);
+
+    if (user.role === 'admin') {
+      await recordAudit({
+        actorId: user.id,
+        actorEmail: user.email,
+        action: 'admin.login',
+        target: 'Signed in to the admin area',
+      });
+    }
 
     return res.json({
       token,

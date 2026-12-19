@@ -43,3 +43,14 @@ model Feedback {
   comment          String?
   createdAt        DateTime   @default(now())
 }
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String
+  actorEmail String
+  action     String
+  target     String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+}
